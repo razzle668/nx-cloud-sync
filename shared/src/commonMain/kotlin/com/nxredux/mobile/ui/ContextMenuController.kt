@@ -141,6 +141,12 @@ internal interface ContextMenuHost {
 
     /** Opens [category], a hidden tab, over the main menu. */
     fun openHiddenTab(category: MenuCategory) {}
+
+    /** True when [entry] is a downloaded cloud game whose local ROM can be deleted to reclaim phone storage. */
+    fun canDeleteFromDevice(entry: Listed): Boolean = false
+
+    /** Deletes only the local ROM file of [entry] from the phone, leaving cloud ROMs and saves untouched. */
+    suspend fun deleteFromDevice(entry: Listed): Boolean = false
 }
 
 /**
@@ -301,6 +307,7 @@ internal class ContextMenuController(
         val items = ContextMenus.itemsFor(
             s.source, e, pinned = pinned(e), art = host.artMenu(e), netplay = host.netplayOffered(e),
             canResume = canResume, netplayLeads = host.netplayInMenu, aResumes = host.aResumes,
+            canDeleteFromDevice = host.canDeleteFromDevice(e),
         )
         // The achievements panel, last, while Layouts hides its icon and hint.
         val own = (if (host.achievementsInMenu) items + ContextItem(ContextKind.ACHIEVEMENTS, "Achievements") else items)
@@ -400,6 +407,7 @@ internal class ContextMenuController(
                 is MenuPrompt.NewCollection -> confirmNewCollection(m, p.draft)
                 is MenuPrompt.RenameCollection -> confirmRenameCollection(m, p)
                 is MenuPrompt.DeleteCollection -> deleteCollection(m, p.name)
+                is MenuPrompt.DeleteFromDevice -> deleteFromDevice(m)
             }
             NxButton.B, NxButton.MENU -> closeContextMenu()
             else -> Unit
@@ -457,6 +465,7 @@ internal class ContextMenuController(
             ContextKind.NETPLAY -> { closeContextMenu(); host.openNetplay(m.game) }
             ContextKind.PLAY_FROM_START -> { closeContextMenu(); host.playFromStart(m.game) }
             ContextKind.RESUME -> { closeContextMenu(); host.resumeGame(m.game) }
+            ContextKind.DELETE_FROM_DEVICE -> setMenu(m.copy(prompt = MenuPrompt.DeleteFromDevice(m.game.shown), promptFocus = -1))
         }
     }
 
@@ -598,7 +607,7 @@ internal class ContextMenuController(
             ContextKind.PIN, ContextKind.UNPIN, ContextKind.HIDE, ContextKind.RENAME,
             ContextKind.REMOVE_FROM_COLLECTION, ContextKind.REMOVE_RECENT, ContextKind.GAME_SETTINGS, ContextKind.FETCH_ART, ContextKind.CHANGE_ART,
             ContextKind.PIN_TOOL, ContextKind.UNPIN_TOOL, ContextKind.ADD_TO_TOOLS, ContextKind.REMOVE_FROM_TOOLS,
-            ContextKind.RENAME_COLLECTION, ContextKind.DELETE_COLLECTION, ContextKind.NETPLAY, ContextKind.PLAY_FROM_START, ContextKind.RESUME,
+            ContextKind.RENAME_COLLECTION, ContextKind.DELETE_COLLECTION, ContextKind.DELETE_FROM_DEVICE, ContextKind.NETPLAY, ContextKind.PLAY_FROM_START, ContextKind.RESUME,
             ContextKind.OPEN_GAMES, ContextKind.OPEN_CONSOLES, ContextKind.OPEN_COLLECTIONS, ContextKind.OPEN_TOOLS, ContextKind.ACHIEVEMENTS,
             ContextKind.SWAP_SCREENS, ContextKind.MOVE_TOP_APP_DOWN, ContextKind.MOVE_BOTTOM_APP_UP, ContextKind.CLOSE_TOP_APP -> closeContextMenu()
         }
@@ -635,6 +644,11 @@ internal class ContextMenuController(
         if (!collections.delete(name)) { fail("Could not delete the collection"); return@menuAction }
         host.collectionChanged(name)
         done("Deleted $name")   // the last one gone drops the tab
+    }
+
+    private fun deleteFromDevice(m: ContextMenu) = menuAction(m.copy(prompt = null)) {
+        if (!host.deleteFromDevice(m.game)) { fail("Could not delete the file from device"); return@menuAction }
+        done("Deleted from device")
     }
 
     /** Writes the game's sidecar entry, then moves the game in the index and opens the new tag's list. */

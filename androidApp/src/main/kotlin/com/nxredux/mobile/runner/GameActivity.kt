@@ -65,6 +65,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.nxredux.cloudsync.CloudSaveSync
 import com.nxredux.mobile.AppProcess
 import com.nxredux.mobile.BuildConfig
 import com.nxredux.mobile.R
@@ -1044,7 +1045,12 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     override fun onPause() {
         rumbles.forEach { it.pause() }   // no rumble in the background; onResume picks the core's state up again
         // A quit writes the battery save once itself, off the main thread (quitWithAutoState), so nothing here then.
-        if (!quitting) saves.writeBatterySaveOnPause()
+        if (!quitting) {
+            saves.writeBatterySaveOnPause()
+            if (::dataRoot.isInitialized && ::paths.isInitialized && netplay?.onCopy != true) {
+                CloudSaveSync.pushGameSavesAsync(this, settings.cloudServerUrl, dataRoot, paths)
+            }
+        }
         gameNetplay.run?.pause()   // netplay: backgrounded: no input goes out; the other side stalls, 30 s ends the session
         syncMotionSensors(foreground = false)
         // Closes the phone mic at once (the paused core stops reading it); the toggle stays as it is for onResume.
@@ -1348,16 +1354,19 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
         if (!endsProcess) liveGameStore.clear(Process.myPid(), launchId)
         val endUse = usingData
         usingData = false
+        val syncSaves = over && ::dataRoot.isInitialized && ::paths.isInitialized && netplay?.onCopy != true
+        val syncRoot = if (syncSaves) dataRoot else null
+        val syncPaths = if (syncSaves) paths else null
         val app = applicationContext
         if (endsProcess) { ending = true; GameHeartbeat.start(app) }   // a finish without Quit (Back) beats from here
         // After the core's last write (destroyed above); a Binder call to the menu process, so not on this thread.
-        if (endUse || endsProcess || clearMarker) thread(name = if (endsProcess) "game-process-end" else if (endUse) "data-use-end" else "gpu-marker-clear") {
+        if (endUse || endsProcess || clearMarker || syncSaves) thread(name = if (endsProcess) "game-process-end" else if (endUse) "data-use-end" else "gpu-marker-clear") {
             // First: it may wait for a marker commit in flight, and its clear must be queued before endProcess waits for the sends.
             if (clearMarker) driverMarker.clear()
+            if (quitCut && !saves.awaitQuitWrite(QUIT_WRITE_WAIT_MS)) NxLog.w(TAG_LOG, "the quit's save did not end in time")
+            if (syncRoot != null && syncPaths != null) CloudSaveSync.pushGameSavesSync(app, settings.cloudServerUrl, syncRoot, syncPaths)
             if (endUse) runCatching { DataRoot.useEnd(app) }.onFailure { NxLog.w(TAG_LOG, "could not end the data use", it) }
             if (endsProcess) {
-                // The quit's write is still running (the finish it would end with never comes): the process waits for it.
-                if (quitCut && !saves.awaitQuitWrite(QUIT_WRITE_WAIT_MS)) NxLog.w(TAG_LOG, "the quit's save did not end in time")
                 endProcess()
             }
         }

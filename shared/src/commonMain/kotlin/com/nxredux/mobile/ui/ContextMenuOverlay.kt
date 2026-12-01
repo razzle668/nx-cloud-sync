@@ -40,6 +40,13 @@ fun ContextMenuOverlay(menu: ContextMenu, onButton: (NxButton) -> Unit, onSelect
             )
             return
         }
+        is MenuPrompt.DeleteFromDevice -> {
+            NxDialog(
+                "Delete from device", "Delete '${p.name}' from this device? Your cloud copy and saves stay untouched.",
+                onConfirm = { onButton(NxButton.A) }, confirmLabel = "Delete", onCancel = { onButton(NxButton.B) },
+            )
+            return
+        }
         is MenuPrompt.NewCollection -> { NxTextPrompt("New collection name", p.draft, onDraft, onConfirm = { onButton(NxButton.A) }, onCancel = { onButton(NxButton.B) }, buttonFocus = menu.promptFocus); return }
         null -> Unit
     }

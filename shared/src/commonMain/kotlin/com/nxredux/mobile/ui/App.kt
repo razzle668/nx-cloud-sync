@@ -1,5 +1,6 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.CloudSyncOverlay
 import com.nxredux.mobile.ui.keyboard.LocalPromptKeyboard
 import com.nxredux.mobile.ui.keyboard.NxKeyboardBar
 import com.nxredux.mobile.ui.keyboard.PromptKeyboard
@@ -269,6 +270,7 @@ fun App(state: AppState, onPadEvent: (PadEvent) -> Unit = {}, keyboard: Boolean 
                                 NxDialog("Update available", updateText(r), onConfirm = { state.answerUpdate(true) }, confirmLabel = "Update",
                                     onCancel = { state.answerUpdate(false) }, cancelLabel = "Not now", scrimDismisses = false, scrollSteps = state.updateScroll)
                             }
+                            CloudSyncOverlay(state.cloudSync)
                             PageOverlays(state, chooser, error, notice)
                         }
                         // This window is in the hands: the NX keyboard docks under the pages (over the drawn pad when one shows, below).

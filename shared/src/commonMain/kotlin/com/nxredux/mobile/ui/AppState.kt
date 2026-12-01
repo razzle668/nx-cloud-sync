@@ -1,5 +1,8 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.CloudSyncController
+import com.nxredux.cloudsync.CloudSyncPlatform
+import com.nxredux.cloudsync.NoCloudSyncPlatform
 import com.nxredux.mobile.library.LocalRomFinder
 import com.nxredux.mobile.netplay.cablelink.LinkRomCache
 import com.nxredux.mobile.tryOr
@@ -294,6 +297,8 @@ class AppDeps(
     val log: (String) -> Unit = {},
     /** Settings → Emulation → GPU driver and the consoles' GPU driver rows; null: a platform without custom drivers (no row). */
     val gpuDrivers: GpuDriverStore? = null,
+    /** NX Cloud Sync platform hooks (catalog HTTP, multi-connection Range download, save sync). */
+    val cloudPlatform: CloudSyncPlatform = NoCloudSyncPlatform,
 )
 
 /**
@@ -791,6 +796,18 @@ class AppState(
             override suspend fun moveInIndex(game: GameEntry, from: SystemFolder, toTag: String): Boolean = this@AppState.moveInIndex(game, from, toTag)
             override suspend fun refreshOpenList(select: String?) = this@AppState.refreshOpenList(select)
             override fun openMainRow(s: Screen.Systems, index: Int, forward: NavMotion): Job? = this@AppState.openMainRow(s, index, forward)
+            override suspend fun downloadCloudGame(entry: Listed): Listed? =
+                cloudSync.downloadForLaunch(entry, home()) { dl, cg, sys ->
+                    val updated = mutateIndex(IndexRefresh(counts = true, rows = true)) { cur ->
+                        val base = cur ?: LibraryIndex(LibraryIndex.VERSION, home()?.value.orEmpty(), emptyList(), deps.settings.defaultTags, emptyList())
+                        cloudSync.withDownloadedGame(base, dl, cg, sys)
+                    }
+                    val path = GamePath.of(GameRef(Recents.HOME, dl.relativeDir, dl.fileName))
+                    refreshOpenList(select = path)
+                    resolveOne(path) ?: updated?.playableSystems(hiddenPaths.toSet())
+                        ?.firstNotNullOfOrNull { s -> s.games.firstOrNull { it.fileName == dl.fileName && it.relativeDir == dl.relativeDir }?.let { Listed(s, it) } }
+                }
+            override suspend fun pullCloudSave(entry: Listed) = cloudSync.pullSavesBeforeLaunch(entry)
         },
     )
     /** A Minimal page's folder being opened ([LaunchController.openMinimal]); null otherwise. */
@@ -837,6 +854,7 @@ class AppState(
             override fun showSettingsOn(section: SettingsSection, kind: SettingsKind) = settingsUi.showSettingsOn(section, kind)
             override fun openPicker(title: String, labels: List<String>, current: Int, apply: (Int) -> Unit) =
                 settingsUi.openPicker(title, labels, current, apply)
+            override fun cloudServerLabel(): String = cloudSync.serverSecondaryLabel()
         },
     )
     /** About's GPU name once its query answered; null before. */
@@ -945,6 +963,30 @@ class AppState(
      * [init]: its collectors run during construction on the main dispatcher. */
     private val libraryIndex = LibraryIndexHolder(scope, deps.indexStore, deps.compute) { shown ->
         afterIndexChange(shown, IndexRefresh(rows = true, openList = true, ui = true))
+    }
+
+    /** NX Cloud Sync controller (catalog merge, Server URL modal, parallel HTTP Range download, save pull & local cleanup). */
+    val cloudSync: CloudSyncController = CloudSyncController(
+        scope = scope,
+        settings = deps.settings,
+        source = deps.source,
+        platform = deps.cloudPlatform,
+        clock = { deps.now?.invoke() },
+        onCatalogChanged = { refreshCloudCatalogView() },
+        onSettingsRefreshed = { refreshSettingsOn(SettingsSection.LIBRARY) },
+        onModalChanged = { keyboard.sync() },
+        onShowNotice = ::showNotice,
+        onShowError = ::showError,
+    )
+
+    private suspend fun refreshCloudCatalogView() {
+        val gen = takeSystemsGen()
+        val hidden = hiddenPaths.toSet()
+        val base = libraryIndex.current()?.let { ix -> withContext(deps.compute) { ix.playableSystems(hidden) } }.orEmpty()
+        if (offerSystems(gen, base)) libraryIndex.playableOffMain(systemsCache)
+        collectionCounter.invalidateCollectionCounts()
+        rebuildMainRows()
+        refreshOpenList(select = (_screen.value as? Screen.Games)?.entries?.getOrNull(_selection.value.index)?.game?.path)
     }
 
     init {
@@ -1118,7 +1160,7 @@ class AppState(
         val hidden = hiddenPaths.toSet()
         val systems = withContext(deps.compute) { index.playableSystems(hidden) }
         suspend fun steps() {
-            if (offerSystems(gen, systems)) libraryIndex.playableOffMain(systems)
+            if (offerSystems(gen, systems)) libraryIndex.playableOffMain(systemsCache)
             if (r.counts) collectionCounter.invalidateCollectionCounts()
             if (r.rows) rebuildMainRows()
             if (r.openList) refreshOpenList(select = (_screen.value as? Screen.Games)?.entries?.getOrNull(_selection.value.index)?.game?.path)
@@ -1586,8 +1628,9 @@ class AppState(
         (gen > systemsWritten).also {
             if (it) {
                 systemsWritten = gen
-                systemsCache = systems.let { if (deps.ndsDownloadPlay) DsMenu.withConsole(it) else it }
-                    .let { if (deps.n3dsDownloadPlay) N3dsDownloadPlay.withConsole(it) else it }
+                systemsCache = cloudSync.mergeSystems(systems, deps.settings.defaultTags, hiddenPaths.toSet())
+                    .let { s -> if (deps.ndsDownloadPlay) DsMenu.withConsole(s) else s }
+                    .let { s -> if (deps.n3dsDownloadPlay) N3dsDownloadPlay.withConsole(s) else s }
                 topScreen.followTopStats()
             }
         }
@@ -2513,6 +2556,7 @@ class AppState(
     private fun rescanFromSettings(section: SettingsSection = SettingsSection.LIBRARY, row: SettingsKind = SettingsKind.RESCAN) {
         val root = home() ?: run { showPickFolder(); return }
         dismissNotice()   // a tap reaches openSelected without onButton's dismissal; a notice raised by this scan still wins below
+        cloudSync.refreshCatalog(silent = true)
         val backToRow = { settingsUi.showSettingsOn(section, row) }
         loader.start(message = "Scanning library…", cancellable = false) {
             scanNow(
@@ -3042,6 +3086,7 @@ class AppState(
     fun playTimeChanged() = refreshGameInfo()
 
     fun onForeground() {
+        cloudSync.onAppResumed()
         kidsUi.kidsReturned()   // back from Usage access or Alarms & reminders: a setup step moves on once granted
         kidsUi.kidsHomeCheck()  // back from setup's home question: on once home
         val switcherBack = switcher.onForeground()
@@ -3374,6 +3419,7 @@ class AppState(
                 } else when (row.kind) {
                     SettingsKind.HOME -> pickHome()
                     SettingsKind.ADD_EXTRA -> pickExtra()
+                    SettingsKind.CLOUD_SERVER -> cloudSync.openServerUrlPrompt()
                     SettingsKind.EXTRA -> settingsUi.refreshSettings(confirm = row.extra)
                     SettingsKind.RESCAN -> rescanFromSettings()
                     SettingsKind.LAYOUT_HOME, SettingsKind.LAYOUT_GAMES_TAB, SettingsKind.LAYOUT_CONSOLES, SettingsKind.LAYOUT_COLLECTIONS, SettingsKind.LAYOUT_TOOLS,
@@ -3800,6 +3846,11 @@ class AppState(
             override fun runTopScreenAction(action: TopScreenAction) {
                 this@AppState.topScreenAction(action)?.let { showNotice("Could not open $it") }
             }
+            override fun canDeleteFromDevice(entry: Listed): Boolean = cloudSync.canDeleteFromDevice(entry)
+            override suspend fun deleteFromDevice(entry: Listed): Boolean =
+                cloudSync.deleteLocalRomOnly(entry) { g ->
+                    mutateIndex(IndexRefresh(counts = true)) { cur -> cur?.let { cloudSync.withoutLocalGame(it, g) } }
+                }
         },
     )
 
@@ -4097,6 +4148,7 @@ class AppState(
         // An open prompt with the NX keyboard: the keyboard has every press first; the prompt hears only its confirm (A) or
         // cancel (B), so its own handling below runs as it always has.
         if (!answering && keyboard.entry.value != null) button = keyboard.press(button, repeat) ?: return
+        if (cloudSync.onButton(button)) return
         // Setup's two buttons side by side ([setupButtons]), the selection on one: LEFT takes the first, RIGHT the second.
         if (button == NxButton.LEFT || button == NxButton.RIGHT) setupButtonPair()?.takeIf { _selection.value.index >= it }?.let { first ->
             _selection.value = _selection.value.copy(index = if (button == NxButton.LEFT) first else first + 1)
@@ -4212,7 +4264,7 @@ class AppState(
      * key prompt, a search prompt, the picker's New folder): the platform lets the field see the d-pad first (LEFT/RIGHT
      * move its cursor) instead of routing it straight to [onButton].
      */
-    val textEntryOpen: Boolean get() = textEntryOpen(_screen.value)
+    val textEntryOpen: Boolean get() = cloudSync.isTextEntryOpen || textEntryOpen(_screen.value)
 
     /** The NX keyboard types the open prompt: the platform draws it, and Android's isn't chosen or can't open there. */
     val nxKeyboard: Boolean get() = deps.ownKeyboard && (!deps.settings.androidKeyboard || deps.promptOnSecondDisplay())
@@ -4259,6 +4311,7 @@ class AppState(
     /** The open prompt for the keyboard: its fields, setters and confirm word; null with none open or the keyboard off. */
     private fun promptSpec(): PromptSpec? {
         if (!nxKeyboard) return null
+        cloudSync.promptSpec()?.let { return it }
         fun signIn(id: Any, user: String, password: String, setUser: (String) -> Unit, setPassword: (String) -> Unit) =
             PromptSpec(id, listOf(EntryField("Username", user), EntryField("Password", password, password = true)), listOf(setUser, setPassword), "Sign in")
         fun one(id: Any, label: String, value: String, set: (String) -> Unit, confirm: String = "OK") = PromptSpec(id, listOf(EntryField(label, value)), listOf(set), confirm)
@@ -4312,6 +4365,7 @@ class AppState(
         if (_firstTip.value != null) { answerTip(hide = true); return true }   // a tip's B: Don't show again
         if (_updateConfirm.value != null) { answerUpdateConfirm(false); return true }   // About's confirm: Cancel
         if (updatePopupShows()) { answerUpdate(false); return true }   // the update dialog's B: Not now
+        if (cloudSync.onBack()) return true
         netplay?.takeIf { it.page.value != null }?.let { it.onButton(NxButton.B); return true }   // the Netplay sheet: its own B
         switcher.cancelLoad()   // B while the switcher loads abandons it
         if (loader.cancel()) return true   // likewise a screen load (the overlay): the screen underneath stays
@@ -4733,6 +4787,7 @@ class AppState(
         kids?.let { k -> scope.launch { k.mode.collect { kidsUi.onKidsMode(it); contextMenus.onKidsRestricted() } } }
         // The first-launch tips follow the screen (and a panel closing over it).
         scope.launch { combine(_screen, _panelOpen) { _, _ -> }.collect { maybeShowTip() } }
+        cloudSync.initialize()
     }
 }
 

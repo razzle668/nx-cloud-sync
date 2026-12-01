@@ -1,5 +1,6 @@
 package com.nxredux.mobile.runner
 
+import com.nxredux.cloudsync.CloudSaveSync
 import com.nxredux.mobile.layout.DeviceTraits
 import android.app.ActivityManager
 import android.content.Context
@@ -977,7 +978,12 @@ internal class LaunchPipeline(private val host: LaunchHost) {
                         }
                         .onFailure { NxLog.e(TAG_LOG, "could not promote a Cable Link session's save", it) }
                 }
-                battery.load() to clock?.load()
+                val pulledCloud = cfg.sessionDir == null &&
+                    CloudSaveSync.pullBeforeBoot(activity, settings.cloudServerUrl, dataRoot, paths)
+                Triple(battery.load(), clock?.load(), pulledCloud)
+            }.let { (s, r, pulled) ->
+                if (pulled) { saves.startFrom(null); saves.unlinkAuto() }
+                s to r
             }
             NxLog.i(TAG_LOG, "battery save: ${battery.loadedFrom ?: "none"}")
             if (BuildConfig.DEBUG) NxTestResults.write(activity, "battery", "loadedFrom" to battery.loadedFrom, "bytes" to (sram?.size ?: 0))

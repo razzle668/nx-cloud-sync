@@ -611,6 +611,10 @@ interface AppSettings {
     var accent: AccentPreset
     /** Appearance → Secondary accent: the bar behind a selected option's value; unset or unknown is [SecondaryAccent.DEFAULT] (Auto). */
     var secondaryAccent: SecondaryAccent
+    /** Settings → Library → Cloud server URL (e.g. `http://100.x.x.x:8095`); empty disables cloud sync. */
+    var cloudServerUrl: String
+        get() = ""
+        set(@Suppress("UNUSED_PARAMETER") value) {}
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.NoCloudSyncPlatform
 import com.nxredux.mobile.kids.KidsController
 import com.nxredux.mobile.shortcuts.ShortcutAction
 import com.nxredux.mobile.shortcuts.ShortcutSet
@@ -97,6 +98,7 @@ internal interface SettingsRowsHost {
     fun refreshSettingsOn(vararg sections: SettingsSection)
     fun showSettingsOn(section: SettingsSection, kind: SettingsKind)
     fun openPicker(title: String, labels: List<String>, current: Int, apply: (Int) -> Unit)
+    fun cloudServerLabel(): String = "Not set"
 }
 
 /**
@@ -281,6 +283,7 @@ internal class SettingsRows(
             add(SettingsRow(SettingsKind.EXTRA, "ROM Folder: ${deps.source.displayName(it.ref)}", state ?: Sources.displayPath(it.ref) ?: "ROM folder", extra = it, warning = state != null))
         }
         add(SettingsRow(SettingsKind.ADD_EXTRA, "Add ROM folder"))
+        if (deps.cloudPlatform !== NoCloudSyncPlatform) add(SettingsRow(SettingsKind.CLOUD_SERVER, "Cloud server", host.cloudServerLabel()))
         deps.allFilesAccess?.takeIf { it.declared }?.let { add(allFilesRow(it.granted(), root)) }
         deps.micAccess?.takeIf { it.usable }?.let { add(SettingsRow(SettingsKind.MIC_ACCESS, "Microphone access", onOff(it.granted()))) }
         add(SettingsRow(SettingsKind.SAVES, "Saves"))

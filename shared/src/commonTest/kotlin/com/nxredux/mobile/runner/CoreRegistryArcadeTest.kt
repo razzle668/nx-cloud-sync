@@ -10,7 +10,7 @@ class CoreRegistryArcadeTest {
     @Test fun the_three_new_tags_have_their_cores() {
         assertEquals("libpicodrive_libretro_android.so", CoreRegistry.forTag("32X")!!.libraryFileName)
         assertEquals("libgearcoleco_libretro_android.so", CoreRegistry.forTag("coleco")!!.libraryFileName)
-        assertEquals("libfbneo_libretro_android.so", CoreRegistry.forTag("FBN")!!.libraryFileName)
+        assertEquals("libmame2003_plus_libretro_android.so", CoreRegistry.forTag("FBN")!!.libraryFileName)
     }
     @Test fun archives_are_content_only_for_cores_that_list_them() {
         assertTrue(CoreRegistry.loadsArchive("FBN", "mslug.zip"))
@@ -20,7 +20,7 @@ class CoreRegistryArcadeTest {
         assertFalse(CoreRegistry.loadsArchive("C64", "x.zip"))
     }
     @Test fun an_archive_the_core_loads_reaches_it_in_lowercase() {
-        // fbneo takes the driver name from the content's base name and compares it case-sensitively.
+        // the arcade core takes the driver name from the content's base name and compares it case-sensitively.
         assertEquals("kof98.zip", CoreRegistry.contentName("FBN", "KOF98.ZIP"))
         assertEquals("mslug.7z", CoreRegistry.contentName("fbn", "MSlug.7z"))
         assertEquals("Tetris (World).zip", CoreRegistry.contentName("GB", "Tetris (World).zip"))
@@ -35,10 +35,8 @@ class CoreRegistryArcadeTest {
         assertEquals(513, pico.controllerPortsFor(1)[0])
         val fbn = CoreRegistry.forTag("FBN")!!
         assertEquals(setOf("zip", "7z"), fbn.extensions)
-        assertEquals(LoadMode.FILE_DESCRIPTOR, fbn.loadMode)
-        assertEquals("disabled", fbn.defaultOptions["fbneo-vertical-mode"])
-        assertEquals(setOf("fbneo-vertical-mode"), fbn.lockedOptions)
-        assertFalse(fbn.cheats)
+        assertEquals(LoadMode.REAL_PATH, fbn.loadMode)
+        assertEquals("mame2003_plus", fbn.id)
         assertFalse(CoreRegistry.forTag("COLECO")!!.cheats)
         assertTrue(pico.cheats)
     }
@@ -52,7 +50,7 @@ class CoreRegistryArcadeTest {
         assertEquals(emptyList(), CoreRegistry.consolesForExtension("rom"))
         assertEquals("fbn", CoreRegistry.consoleForFolderName("Arcade")!!.id)
         assertEquals("fbn", CoreRegistry.consoleForFolderName("FBNeo Roms")!!.id)
-        assertNull(CoreRegistry.consoleForFolderName("MAME"))
+        assertEquals("fbn", CoreRegistry.consoleForFolderName("MAME")!!.id)
         assertNull(CoreRegistry.consoleForFolderName("Neo Geo"))
         assertEquals("ngp", CoreRegistry.consoleForFolderName("Neo Geo Pocket")!!.id)
     }

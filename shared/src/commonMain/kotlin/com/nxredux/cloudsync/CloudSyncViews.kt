@@ -73,7 +73,7 @@ fun CloudSyncOverlay(controller: CloudSyncController) {
                     Modifier
                         .fillMaxWidth()
                         .height(8.dp)
-                        .background(colors.hint.copy(alpha = 0.30f), RoundedCornerShape(4.dp)),
+                        .background(colors.hint.copy(alpha = 0.30f), RoundedCornerShape(4.dp)), // role: download progress track
                 ) {
                     Box(
                         Modifier

@@ -23,9 +23,9 @@ class RaTransport(
     private val journal: RaJournal, private val confirmed: RaJournal,
     private val now: () -> Long,
 ) {
-    @Volatile var mode: RaSessionMode = RaSessionMode.DISABLED   // written by RaSession, read on IO threads
+    @kotlin.concurrent.Volatile var mode: RaSessionMode = RaSessionMode.DISABLED   // written by RaSession, read on IO threads
     /** The running core's [RaRequests.coreToken], named in every request's user agent once known. */
-    @Volatile var core: String? = null
+    @kotlin.concurrent.Volatile var core: String? = null
 
     suspend fun call(url: String, post: String): RaResponse {
         val kind = RaRequestKind.of(post)

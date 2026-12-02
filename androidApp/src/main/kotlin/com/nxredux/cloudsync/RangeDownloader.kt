@@ -89,6 +89,11 @@ object RangeDownloader {
         }
     }
 
+    /** A companion (not the game itself) whose file is already in the ROM folder at the size the server reports. */
+    private fun isSharedCompanionPresent(unit: TransferUnit, game: CloudGame, existingLength: Long?): Boolean =
+        unit.filename != game.filename && existingLength != null && existingLength > 0L &&
+            (unit.expectedBytes <= 0L || existingLength == unit.expectedBytes)
+
     private suspend fun downloadToFileHome(
         baseUrl: String,
         home: ContentRef,
@@ -112,6 +117,11 @@ object RangeDownloader {
         try {
             for (unit in units) {
                 val targetFile = File(destDir, unit.filename)
+                // A shared companion (neogeo.zip BIOS for arcade sets) already beside the game stays: no re-download.
+                if (isSharedCompanionPresent(unit, game, targetFile.takeIf { it.isFile }?.length())) {
+                    cumulativeBytes.addAndGet(unit.expectedBytes)
+                    continue
+                }
                 val partFile = File(destDir, "${unit.filename}${Names.PART}")
                 downloadUnitToFile(baseUrl, unit, partFile, cumulativeBytes) { emitProgress(false) }
                 if (targetFile.exists() && !targetFile.delete()) {
@@ -179,6 +189,11 @@ object RangeDownloader {
         var mainDocUri: Uri? = null
         try {
             for (unit in units) {
+                val existing = if (unit.filename == game.filename) null else saf.child(destUri, unit.filename)
+                if (existing != null) {   // a shared companion (arcade BIOS) already beside the game
+                    cumulativeBytes.addAndGet(unit.expectedBytes)
+                    continue
+                }
                 val stagedFile = File(stageDir, "${unit.id}${Names.PART}")
                 try {
                     downloadUnitToFile(baseUrl, unit, stagedFile, cumulativeBytes) { emitProgress(false) }
@@ -215,10 +230,17 @@ object RangeDownloader {
         )
     }
 
+    private fun resolveArtRequestUrl(baseUrl: String, artPath: String): String =
+        if (artPath.startsWith("http://", ignoreCase = true) || artPath.startsWith("https://", ignoreCase = true)) {
+            artPath
+        } else {
+            "$baseUrl${if (artPath.startsWith('/')) artPath else "/$artPath"}"
+        }
+
     private fun fetchOptionalBoxArtToFile(baseUrl: String, game: CloudGame, systemDir: File): ContentRef? {
         val artPath = game.artUrl?.takeIf { it.isNotBlank() } ?: return null
         return runCatching {
-            val bytes = downloadSmallBytes("$baseUrl$artPath") ?: return null
+            val bytes = downloadSmallBytes(resolveArtRequestUrl(baseUrl, artPath)) ?: return null
             val artKey = game.discSubfolder?.takeIf { it.isNotEmpty() } ?: Names.stripExtension(game.filename)
             val artDir = File(systemDir, ".media/boxart").apply { mkdirs() }
             val artFile = File(artDir, "$artKey.png")
@@ -230,7 +252,7 @@ object RangeDownloader {
     private fun fetchOptionalBoxArtToSaf(saf: SafTree, baseUrl: String, game: CloudGame, systemUri: Uri): ContentRef? {
         val artPath = game.artUrl?.takeIf { it.isNotBlank() } ?: return null
         return runCatching {
-            val bytes = downloadSmallBytes("$baseUrl$artPath") ?: return null
+            val bytes = downloadSmallBytes(resolveArtRequestUrl(baseUrl, artPath)) ?: return null
             val mediaUri = saf.ensureDir(systemUri, ".media") ?: return null
             val boxartUri = saf.ensureDir(mediaUri, "boxart") ?: return null
             val artKey = game.discSubfolder?.takeIf { it.isNotEmpty() } ?: Names.stripExtension(game.filename)

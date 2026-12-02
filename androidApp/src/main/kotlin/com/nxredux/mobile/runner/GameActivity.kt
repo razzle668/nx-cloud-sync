@@ -147,6 +147,7 @@ import com.swordfish.libretrodroid.ScreenRegion
 import com.swordfish.libretrodroid.Variable
 import com.nxredux.mobile.ui.nx.PadProfile
 import com.nxredux.mobile.ui.nx.NxTheme
+import com.nxredux.mobile.ui.nx.TouchLockOverlay
 import com.nxredux.mobile.ui.nx.nxColorsFor
 import androidx.compose.ui.graphics.asImageBitmap
 import com.nxredux.mobile.ui.skinlayout.SkinEditorState
@@ -433,7 +434,18 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     private val menuOpenState = mutableStateOf(false)   // read by the notifications overlay (hides the speed indicator)
     override var menuOpen: Boolean
         get() = menuOpenState.value
-        set(value) { menuOpenState.value = value }
+        set(value) {
+            menuOpenState.value = value
+            if (value) unlockPromptState.value = false
+            syncTouchLockView()
+        }
+    // ---- touch lock ----
+    private val touchLockedState = mutableStateOf(false)
+    private val unlockPromptState = mutableStateOf(false)
+    private val unlockPromptFocus = mutableStateOf(0)
+    private var touchLockView: ComposeView? = null
+    override val touchLocked: Boolean get() = touchLockedState.value
+    override val touchUnlockPromptOpen: Boolean get() = unlockPromptState.value && touchLockedState.value && !menuOpen
     /**
      * Settings → System → Pause when unfocused: another app took the top focus while this window stays visible (split
      * screen, a freeform window, an app on another display), so the game holds, as under the menu, until it is back.
@@ -2435,7 +2447,66 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     override val menuRouter: InputRouter get() = menu.menuRouter
     override fun menuLayoutParams(orientation: Int, overPanel: Boolean, glass: Boolean): FrameLayout.LayoutParams = menu.menuLayoutParams(orientation, overPanel, glass)
     override fun toggleMenu() = menu.toggleMenu()
-    override fun backPressed() = if (skinEditView != null) skinEditBack() else menu.backPressed()
+    override fun backPressed() {
+        when {
+            skinEditView != null -> skinEditBack()
+            !menuOpen && touchLockedState.value -> {
+                unlockPromptFocus.value = 0
+                unlockPromptState.value = !unlockPromptState.value
+            }
+            else -> menu.backPressed()
+        }
+    }
+
+    override fun onUnlockPromptButton(button: NxButton) {
+        when (button) {
+            NxButton.LEFT, NxButton.RIGHT -> unlockPromptFocus.value = 1 - unlockPromptFocus.value
+            NxButton.A -> if (unlockPromptFocus.value == 0) setTouchLocked(false) else unlockPromptState.value = false
+            NxButton.B -> unlockPromptState.value = false
+            else -> Unit
+        }
+    }
+
+    override fun setTouchLocked(locked: Boolean) {
+        if (touchLockedState.value == locked) return
+        touchLockedState.value = locked
+        unlockPromptState.value = false
+        padLayout.setTouchLocked(locked)
+        menu.menuModel?.setTouchLocked(locked)
+        dual.refreshDualPanel()
+        syncTouchLockView()
+    }
+
+    private fun syncTouchLockView() {
+        val show = touchLockedState.value && !menuOpen
+        if (show && touchLockView == null) {
+            val root = findViewById<FrameLayout>(R.id.root)
+            val view = ComposeView(this).apply {
+                setContent {
+                    val colors = nxColorsFor(settings.accent, settings.secondaryAccent)
+                    NxTheme(colors = colors) {
+                        if (touchLockedState.value && !menuOpenState.value) {
+                            TouchLockOverlay(
+                                promptVisible = unlockPromptState.value,
+                                promptFocus = unlockPromptFocus.value,
+                                onUnlock = { setTouchLocked(false) },
+                                onDismissPrompt = { unlockPromptState.value = false },
+                            )
+                        }
+                    }
+                }
+            }
+            root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            touchLockView = view
+        }
+        touchLockView?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            touchLockView?.bringToFront()
+            menuView?.bringToFront()
+            notificationsView?.bringToFront()
+            skinEditView?.bringToFront()
+        }
+    }
 
     override fun onShortcut(action: ShortcutAction, down: Boolean) = shortcuts.onShortcut(action, down)
 

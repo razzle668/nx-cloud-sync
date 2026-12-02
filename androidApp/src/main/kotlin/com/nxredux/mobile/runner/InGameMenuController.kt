@@ -204,6 +204,9 @@ internal interface InGameMenuHost : GameScreenHost {
     val ndsView: com.nxredux.mobile.options.NdsView?
     /** The DS / 3DS 3D Resolution rows' live state ([InGameMenuModel.setNds3d]): the scale in use, software rendering. */
     fun publishNds3d(model: InGameMenuModel)
+    /** Whether touch input over the game and virtual pad is currently locked. */
+    val touchLocked: Boolean
+    fun setTouchLocked(locked: Boolean)
 }
 
 /**
@@ -341,6 +344,7 @@ internal class InGameMenuController(
         publishPlayers(model)
         publishSecondScreen(model)
         publishSpeed(model)
+        model.setTouchLocked(host.touchLocked)
         host.applyAchievements(model)
         model.setPanelHeader(dual.panelHeader())
         // Over the dual-screen panel: the menu's panel opens on the tab it showed (a tab change has no effect to handle).
@@ -653,6 +657,7 @@ internal class InGameMenuController(
             // A tile: the game runs with it on, so the menu closes.
             is MenuEffect.SetSpeed -> { host.setSpeedToggle(effect.ff, effect.rewind); closeMenu() }
             is MenuEffect.SetMicButton -> { host.setMicButton(effect.shown); closeMenu() }
+            is MenuEffect.SetTouchLock -> { host.setTouchLocked(effect.locked); closeMenu() }
             MenuEffect.ResetGame -> { host.resetGame(); closeMenu() }
             MenuEffect.AdjustButtons -> host.adjustButtons()
             MenuEffect.UseTopScreen -> { dual.useTakenScreen(); closeMenu() }

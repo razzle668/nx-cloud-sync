@@ -31,8 +31,17 @@ data class CloudGame(
     @SerialName("file_size_bytes") val fileSizeBytes: Long = sizeBytes,
     val source: String = "local",
     @SerialName("art_url") val artUrl: String? = null,
+    @SerialName("full_mame_name") val fullMameName: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
     @SerialName("disc_subfolder") val discSubfolder: String? = null,
     val companions: List<CloudCompanion> = emptyList(),
+    val genre: String? = null,
+    val developer: String? = null,
+    val publisher: String? = null,
+    @SerialName("release_year") val releaseYear: Int? = null,
+    @SerialName("max_players") val maxPlayers: Int? = null,
+    @SerialName("top_rank") val topRank: Int? = null,
+    @SerialName("is_hidden_gem") val isHiddenGem: Boolean = false,
 )
 
 @Serializable

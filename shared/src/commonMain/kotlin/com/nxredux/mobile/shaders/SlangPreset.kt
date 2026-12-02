@@ -152,7 +152,7 @@ object SlangPreset {
             val eq = line.indexOf('=')
             if (eq <= 0) continue
             // The first of a repeated key wins within one file.
-            own.putIfAbsent(line.substring(0, eq).trim(), Entry(value(line.substring(eq + 1)), dir))
+            own.getOrPut(line.substring(0, eq).trim()) { Entry(value(line.substring(eq + 1)), dir) }
         }
         cfg.putAll(own)
     }

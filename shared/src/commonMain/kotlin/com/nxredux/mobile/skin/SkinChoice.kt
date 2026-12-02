@@ -471,7 +471,7 @@ object SkinChoice {
         var dpi = densityDpi.toDouble()
         while (true) {
             dpi *= 0.9
-            val d = Math.round(dpi).toInt()
+            val d = kotlin.math.round(dpi).toInt()
             if (d < densityDpi / 2.0 || d <= 0) return null
             place(pack, windowW, windowH, d, tablet, ds, picture, hingeY, topInset, foldable, variant, stackAspect)?.let { return it }
         }

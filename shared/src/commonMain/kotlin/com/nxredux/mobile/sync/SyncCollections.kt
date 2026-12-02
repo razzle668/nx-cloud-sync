@@ -202,7 +202,7 @@ object SyncCollections {
         val peer = LinkedHashMap<String, Pair<String, List<String>>>()   // lowercase name → (file name, lines)
         for ((file, text) in peerFiles) {
             val name = nameOf(file) ?: continue
-            peer.putIfAbsent(name.lowercase(), file to lines(text))
+            peer.getOrPut(name.lowercase()) { file to lines(text) }
         }
         val ownByKey = own.entries.filter { Names.validCollectionName(it.key) == it.key }.associateBy { it.key.lowercase() }
         val ownOut = LinkedHashMap<String, List<String>>()

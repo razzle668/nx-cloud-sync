@@ -108,6 +108,8 @@ internal interface DualScreenHost : GameScreenHost {
     val gameReady: Boolean
     val resumePending: Boolean
     val menuOpen: Boolean
+    val touchLocked: Boolean
+    fun setTouchLocked(locked: Boolean)
     val isNds: Boolean
     val isN3ds: Boolean
     val netplayNow: NetplaySession?
@@ -567,7 +569,7 @@ internal class DualScreenController(
         p.onPanelPill = { panelUp = true; syncDual() }
         p.onInput = { owner.careInput() }
         p.onTouch = { x, y, down ->
-            owner.retroView?.let { view ->
+            if (!owner.touchLocked || !down) owner.retroView?.let { view ->
                 val point = view.mapSecondaryTouch(x, y)
                 if (down && point != null) view.sendPointer(point.x, point.y, true) else view.sendPointer(0f, 0f, false)
             }
@@ -914,8 +916,8 @@ internal class DualScreenController(
             tab = GamePanelModel.resolveTab(dualPanelTab, tabs).also { dualPanelTab = it },
             shortcuts = GamePanelModel.shortcuts(
                 count, disc, owner.netplayNow != null, ff, rewind, owner.micTile(),
-                touch = owner.panelTouchActions(), slot = panelSlotNow(), ffSpeed = owner.ffSpeed(),
-            ).filter { !owner.sessionLocked || it.shortcut == Shortcut.SWAP_DISC || it.shortcut == Shortcut.MIC },   // the DS wireless keeps the mic
+                touch = owner.panelTouchActions(), slot = panelSlotNow(), ffSpeed = owner.ffSpeed(), touchLock = owner.touchLocked,
+            ).filter { !owner.sessionLocked || it.shortcut == Shortcut.SWAP_DISC || it.shortcut == Shortcut.MIC || it.shortcut == Shortcut.TOUCH_LOCK },   // the DS wireless keeps the mic
             slots = if (!owner.sessionLocked) owner.slotsUi.value else emptyList(),
             session = GamePanelModel.session(owner.netplayNow, owner.netplayEnded, owner.dsWireless, owner.localWirelessNow),
             slot = panelSlotNow(),
@@ -933,6 +935,7 @@ internal class DualScreenController(
             patchesReset = owner.patchSet.needsReset(),
             showGamePill = dualMode == DualMode.PANEL_UP,
             gamePillCorner = padLayout.cornerShown.value,   // the Panel pill was the corner buttons' (a controller attached)
+            touchLocked = owner.touchLocked,
         )
     }
 
@@ -1041,6 +1044,7 @@ internal class DualScreenController(
                 flipPanelDown()
             }
             is GamePanelEvent.SetMicButton -> if (owner.micTile() != null) owner.handleMenuEffect(MenuEffect.SetMicButton(e.shown))
+            is GamePanelEvent.SetTouchLock -> owner.setTouchLocked(e.locked)
             GamePanelEvent.Reset -> if (!owner.sessionLocked) owner.askReset()
         }
     }

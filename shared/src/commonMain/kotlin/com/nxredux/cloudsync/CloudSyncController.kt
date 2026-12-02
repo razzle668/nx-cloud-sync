@@ -60,14 +60,14 @@ class CloudSyncController(
         }
     }
 
-    @Volatile
+    @kotlin.concurrent.Volatile
     var catalog: CloudCatalogResponse? = null
         private set
 
-    @Volatile
+    @kotlin.concurrent.Volatile
     private var catalogById: Map<String, CloudGame> = emptyMap()
 
-    @Volatile
+    @kotlin.concurrent.Volatile
     var downloadedKeys: Set<String> = emptySet()
         private set
 
@@ -144,7 +144,7 @@ class CloudSyncController(
         hidden: Set<String>,
     ): List<SystemFolder> {
         if (serverUrl.isEmpty()) return localSystems
-        return CloudCatalogMerger.merge(localSystems, catalog, defaultTags, hidden)
+        return CloudCatalogMerger.merge(localSystems, catalog, defaultTags, hidden, serverUrl = serverUrl)
     }
 
     fun canDeleteFromDevice(entry: Listed): Boolean =
@@ -326,7 +326,8 @@ class CloudSyncController(
             file = downloaded.fileName,
             ref = downloaded.romRef.value,
             folder = downloaded.folderRef.value,
-            name = cloudGame.title.ifEmpty { Names.plainName(Names.stripExtension(downloaded.fileName)) },
+            name = cloudGame.displayName?.takeIf { it.isNotBlank() }
+                ?: cloudGame.title.ifEmpty { Names.plainName(Names.stripExtension(downloaded.fileName)) },
             boxart = downloaded.boxartRef?.value,
             lookupDir = downloaded.lookupDir,
             firstSeen = now,

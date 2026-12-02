@@ -58,7 +58,7 @@ object GlslPreset {
             if (line.startsWith("#")) continue
             val eq = line.indexOf('=')
             if (eq <= 0) continue
-            cfg.putIfAbsent(line.substring(0, eq).trim(), unquote(line.substring(eq + 1)))
+            cfg.getOrPut(line.substring(0, eq).trim()) { unquote(line.substring(eq + 1)) }
         }
         val count = cfg["shaders"]?.toIntOrNull() ?: throw PresetException("missing shaders count")
         if (count < 1) throw PresetException("shaders must be at least 1")

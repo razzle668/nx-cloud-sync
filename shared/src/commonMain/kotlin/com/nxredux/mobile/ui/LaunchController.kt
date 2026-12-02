@@ -168,7 +168,7 @@ internal class LaunchController(
             // An fbneo set also loads its parent and BIOS sets: the ones beside it go along, a BIOS not beside it is checked in the system dir.
             // The set table is fbneo's: flycast's NAOMI/Atomiswave zips, loaded as is too, take none of it.
             var systemSets = emptyList<String>()
-            val fbneoSet = core.id == "fbneo" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
+            val fbneoSet = core.id == "mame2003_plus" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
             // A NAOMI/Atomiswave clone takes its parent set from beside it (flycast opens /rom/<parent>.zip); its BIOS is GameActivity's check.
             val naomiArchive = core.id == "flycast" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
             val all = if (fbneoSet) {

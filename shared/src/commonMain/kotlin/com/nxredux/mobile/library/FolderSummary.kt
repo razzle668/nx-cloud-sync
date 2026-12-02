@@ -37,7 +37,7 @@ fun homeSummary(index: LibraryIndex, outside: List<LooseFile>): FolderSummary {
     for (system in index.systems) {
         if (system.unassigned) continue
         val key = CoreRegistry.consoleTag(system.tag)
-        names.putIfAbsent(key, system.displayName)
+        names.getOrPut(key) { system.displayName }
         val n = system.games.count { it.source == Recents.HOME }
         if (n > 0) counts[key] = (counts[key] ?: 0) + n
     }
@@ -45,7 +45,7 @@ fun homeSummary(index: LibraryIndex, outside: List<LooseFile>): FolderSummary {
     for (f in outside) {
         val tag = f.tag ?: continue
         val key = CoreRegistry.consoleTag(tag)
-        names.putIfAbsent(key, CoreRegistry.consoleOf(tag)?.displayName ?: tag)
+        names.getOrPut(key) { CoreRegistry.consoleOf(tag)?.displayName ?: tag }
         counts[key] = (counts[key] ?: 0) + 1
         moved++
     }

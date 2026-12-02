@@ -50,7 +50,7 @@ object MsuSets {
                             msu1.getOrPut(base.substring(0, dash).lowercase()) { ArrayList() } += n
                         }
                     }
-                    "cue" -> cues.putIfAbsent(base.lowercase(), n)
+                    "cue" -> cues.getOrPut(base.lowercase()) { n }
                 }
             }
         }

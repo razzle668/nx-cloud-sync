@@ -77,6 +77,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nxredux.mobile.achievements.RaAchievement
+import com.nxredux.mobile.shared.res.Res
+import com.nxredux.mobile.shared.res.menu_icon_lock
+import com.nxredux.mobile.shared.res.menu_icon_unlock
 import com.nxredux.mobile.ui.raBadgeModel
 import org.jetbrains.compose.resources.painterResource
 
@@ -111,8 +114,8 @@ fun GamePanel(
         val header = if (showHeader) gamePanelHeaderFor(maxHeight) else null
         Column(Modifier.fillMaxSize().then(page)) {
             when (header) {
-                GamePanelHeaderStyle.FULL -> GamePanelHeaderBar(state.header)
-                GamePanelHeaderStyle.ONE_LINE -> GamePanelCompactHeader(state.header)
+                GamePanelHeaderStyle.FULL -> GamePanelHeaderBar(state.header, state.touchLocked) { onEvent(GamePanelEvent.SetTouchLock(!state.touchLocked)) }
+                GamePanelHeaderStyle.ONE_LINE -> GamePanelCompactHeader(state.header, state.touchLocked) { onEvent(GamePanelEvent.SetTouchLock(!state.touchLocked)) }
                 else -> {}
             }
             if (showTabs) MenuTabRow(
@@ -143,7 +146,7 @@ fun GamePanel(
  * battery top-right. Full width at the top of the dual-screen panel and of the in-game menu, at the same place in both.
  */
 @Composable
-fun GamePanelHeaderBar(h: GamePanelHeader) {
+fun GamePanelHeaderBar(h: GamePanelHeader, touchLocked: Boolean? = null, onToggleTouchLock: (() -> Unit)? = null) {
     val colors = LocalNxColors.current
     val font = LocalNxFont.current
     Row(
@@ -166,9 +169,14 @@ fun GamePanelHeaderBar(h: GamePanelHeader) {
                 Text(it, color = colors.hint, fontFamily = font, fontSize = GP_SMALL_SIZE, maxLines = 1)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(h.clockText, color = colors.listText, fontFamily = font, fontSize = GP_SMALL_SIZE, maxLines = 1)
-            h.batteryPercent?.let { Text("$it%", color = colors.hint, fontFamily = font, fontSize = GP_SMALL_SIZE, maxLines = 1) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (touchLocked != null && onToggleTouchLock != null) {
+                TouchLockPill(locked = touchLocked, onToggle = onToggleTouchLock)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(h.clockText, color = colors.listText, fontFamily = font, fontSize = GP_SMALL_SIZE, maxLines = 1)
+                h.batteryPercent?.let { Text("$it%", color = colors.hint, fontFamily = font, fontSize = GP_SMALL_SIZE, maxLines = 1) }
+            }
         }
     }
 }
@@ -178,7 +186,7 @@ fun GamePanelHeaderBar(h: GamePanelHeader) {
  * battery on the right; no art, play time or achievement line.
  */
 @Composable
-internal fun GamePanelCompactHeader(h: GamePanelHeader) {
+internal fun GamePanelCompactHeader(h: GamePanelHeader, touchLocked: Boolean? = null, onToggleTouchLock: (() -> Unit)? = null) {
     val colors = LocalNxColors.current
     val font = LocalNxFont.current
     Row(
@@ -186,7 +194,41 @@ internal fun GamePanelCompactHeader(h: GamePanelHeader) {
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(h.title, Modifier.weight(1f), color = colors.listText, fontFamily = font, fontSize = GP_TITLE_SIZE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (touchLocked != null && onToggleTouchLock != null) {
+            TouchLockPill(locked = touchLocked, onToggle = onToggleTouchLock)
+        }
         GamePanelStatus(h)
+    }
+}
+
+/** Lock / Unlock toggle pill in the in-game header / HUD bar. */
+@Composable
+private fun TouchLockPill(locked: Boolean, onToggle: () -> Unit) {
+    val colors = LocalNxColors.current
+    val shape = RoundedCornerShape(50)
+    val ink = if (locked) colors.background else colors.listText
+    Row(
+        Modifier
+            .clip(shape)
+            .then(if (locked) Modifier.background(colors.listText, shape) else Modifier.gpRing(colors, shape))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Image(
+            painter = painterResource(if (locked) Res.drawable.menu_icon_lock else Res.drawable.menu_icon_unlock),
+            contentDescription = if (locked) "Unlock touch" else "Lock touch",
+            colorFilter = ColorFilter.tint(ink),
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = if (locked) "Locked" else "Lock",
+            color = ink,
+            fontFamily = LocalNxFont.current,
+            fontSize = GP_SMALL_SIZE,
+            maxLines = 1,
+        )
     }
 }
 
@@ -390,6 +432,14 @@ private fun ShortcutTile(s: ShortcutState, selected: Boolean, modifier: Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        if (s.shortcut == Shortcut.TOUCH_LOCK) {
+            Image(
+                painter = painterResource(if (filled) Res.drawable.menu_icon_lock else Res.drawable.menu_icon_unlock),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(if (filled) colors.background else colors.listText),
+                modifier = Modifier.padding(bottom = 3.dp).size(16.dp),
+            )
+        }
         Text(
             s.label, color = if (filled) colors.background else colors.listText, fontFamily = font, fontSize = GP_LABEL_SIZE,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,

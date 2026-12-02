@@ -483,7 +483,7 @@ class AppState(
     /** [allMenuTabs] less Tools while Kids Mode hides it: never offered as a hidden tab either. */
     private val kidsMenuTabs: List<MenuTab> get() = if (kidsUi.kidsToolsAllowed) kidsUi.withKidsLock(allMenuTabs) else allMenuTabs.filter { it.category != MenuCategory.TOOLS }
     private var pins: List<Shortcut> = emptyList()           // shortcuts.txt as last read
-    @Volatile private var hiddenPaths: List<String> = emptyList()      // hidden.txt as last read; an index refresh off the main thread reads it
+    @kotlin.concurrent.Volatile private var hiddenPaths: List<String> = emptyList()      // hidden.txt as last read; an index refresh off the main thread reads it
     /** The pinned tools, in pin order: [ToolPins.FILE] in [AppDeps.privateFiles] as last read or written (never shortcuts.txt). */
     var toolPins: List<String> = emptyList()
         private set
@@ -2759,12 +2759,28 @@ class AppState(
     private class AllGamesCache(val systems: List<SystemFolder>, val android: SystemFolder?, val entries: List<Listed>)
     private var allGamesOf: AllGamesCache? = null
 
-    private fun showList(source: ListSource, entries: List<Listed>, select: Int = 0) {
-        val screen = Screen.Games(source, entries)
+    private fun showList(
+        source: ListSource,
+        entries: List<Listed>,
+        select: Int = 0,
+        filter: com.nxredux.cloudsync.ConsoleFilter = com.nxredux.cloudsync.ConsoleFilter.All,
+    ) {
+        val filtered = com.nxredux.cloudsync.applyConsoleFilter(entries, filter)
+        val screen = Screen.Games(source, filtered, activeFilter = filter, unfilteredEntries = entries)
         landing(_screen.value, screen)
         gridColumns = 0   // a new list: its grid reports its own columns on its first layout
         _screen.value = screen
-        _selection.value = ListSelection(select.coerceIn(0, (entries.size - 1).coerceAtLeast(0)), entries.size)
+        _selection.value = ListSelection(select.coerceIn(0, (filtered.size - 1).coerceAtLeast(0)), filtered.size)
+        refreshResume()
+    }
+
+    /** Instantaneous in-memory filter chip selection for console game lists. */
+    fun setConsoleFilter(filter: com.nxredux.cloudsync.ConsoleFilter) {
+        val s = _screen.value as? Screen.Games ?: return
+        if (s.activeFilter == filter) return
+        val filtered = com.nxredux.cloudsync.applyConsoleFilter(s.unfilteredEntries, filter)
+        _screen.value = s.copy(entries = filtered, activeFilter = filter)
+        _selection.value = ListSelection(0, filtered.size)
         refreshResume()
     }
 
@@ -2916,7 +2932,7 @@ class AppState(
         scope.launch {
             val all = if (again) entriesFor(parent) else s.entries
             if (_screen.value !== s) return@launch   // the user moved on meanwhile
-            showList(ListSource.Filtered(parent, query), GameSearch.filter(all, query))
+            showList(ListSource.Filtered(parent, query), GameSearch.filter(all, query), filter = s.activeFilter)
         }
     }
 
@@ -3036,14 +3052,16 @@ class AppState(
     private suspend fun refreshOpenList(select: String? = null) {
         when (val s = _screen.value) {
             is Screen.Games -> if (s.isTab) refreshGamesTab(s, select) else {
-                val entries = entriesFor(s.source)
+                val rawEntries = entriesFor(s.source)
                 if (_screen.value !== s) return   // the user navigated while the source was read
-                if (entries.isEmpty()) { leaveList(s.source); return }
+                if (rawEntries.isEmpty()) { leaveList(s.source); return }
+                val entries = com.nxredux.cloudsync.applyConsoleFilter(rawEntries, s.activeFilter)
                 val index = entries.indexOfPath(select) ?: _selection.value.index
                 // A background refresh (a browsing art fetch landing) must not close what the user has open: actions
                 // that change the list close their menu before refreshing, so whatever is still open here stays.
                 _screen.value = Screen.Games(
                     freshSource(s.source), entries, menu = keptMenu(s.menu, entries), search = s.search, layoutMenu = s.layoutMenu,
+                    activeFilter = s.activeFilter, unfilteredEntries = rawEntries,
                 )
                 _selection.value = ListSelection(index, entries.size).clampedTo(entries.size)
                 refreshResume()
@@ -3611,11 +3629,11 @@ class AppState(
     private suspend fun artworkGamesWithTitles(withHidden: Boolean): List<LibraryGameRef> {
         val ix = libraryIndex.current()
         val cores = ix?.systems.orEmpty().filter { it.games.isNotEmpty() }.associate { it.tag to CoreRegistry.forTag(it.tag)?.id }
-        val arcade = if ("fbneo" in cores.values) withContext(deps.compute) { deps.arcadeSets() } else null
+        val arcade = if ("mame2003_plus" in cores.values) withContext(deps.compute) { deps.arcadeSets() } else null
         val naomi = if ("flycast" in cores.values) withContext(deps.compute) { deps.naomiSets() } else null
         return artworkGames(ix, withHidden) { tag, fileName ->
             when (cores[tag]) {
-                "fbneo" -> arcade?.title(Names.stripExtension(fileName))
+                "mame2003_plus" -> arcade?.title(Names.stripExtension(fileName))
                 "flycast" -> if (Names.isArchive(fileName)) naomi?.title(Names.stripExtension(fileName)) else null
                 else -> null
             }

@@ -28,7 +28,7 @@ const val MENU_TAB_LABEL = "Menu"
  * panel's own.
  */
 enum class Shortcut(val label: String) {
-    TOUCH(""), SWAP_DISC("Swap disc"), FAST_FORWARD("Fast forward"), REWIND("Rewind"), MIC("Mic"), RESET("Reset"),
+    TOUCH(""), SWAP_DISC("Swap disc"), FAST_FORWARD("Fast forward"), REWIND("Rewind"), MIC("Mic"), TOUCH_LOCK("Touch lock"), RESET("Reset"),
 }
 
 /**
@@ -135,6 +135,8 @@ data class GamePanelState(
     val quick: List<QuickSetting> = emptyList(),
     /** The Shortcuts tab's session card; null outside a session. */
     val session: GamePanelSession? = null,
+    /** Whether touch input over the game and virtual pad is currently locked. */
+    val touchLocked: Boolean = false,
 )
 
 /** What a tap (or A) on the panel asks the game for. */
@@ -168,6 +170,8 @@ sealed interface GamePanelEvent {
     data class SetRewind(val on: Boolean) : GamePanelEvent
     /** The pad's mic button [shown] or hidden (hidden turns the mic off; the button itself turns it on and off). */
     data class SetMicButton(val shown: Boolean) : GamePanelEvent
+    /** Touch lock [locked] or unlocked: blocks touch over the game and virtual pad while hardware controllers still play. */
+    data class SetTouchLock(val locked: Boolean) : GamePanelEvent
     /** Reset: always asks first (the in-game menu's Reset dialog). */
     data object Reset : GamePanelEvent
 }
@@ -260,19 +264,27 @@ object GamePanelModel {
      */
     fun shortcuts(
         discCount: Int, discIndex: Int, netplay: Boolean, ff: Boolean, rewind: Boolean?, mic: Boolean? = null,
-        touch: List<ShortcutAction> = emptyList(), slot: Int? = null, ffSpeed: Int? = null,
+        touch: List<ShortcutAction> = emptyList(), slot: Int? = null, ffSpeed: Int? = null, touchLock: Boolean? = null,
     ): List<ShortcutState> = buildList {
         if (!netplay) touch.forEach { add(touchTile(it, slot)) }
         if (discCount > 1 && !netplay) add(ShortcutState(Shortcut.SWAP_DISC, Shortcut.SWAP_DISC.label, "${discIndex + 1}/$discCount"))
-        if (netplay) { micTile(mic)?.let(::add); return@buildList }
+        if (netplay) {
+            micTile(mic)?.let(::add)
+            touchLockTile(touchLock)?.let(::add)
+            return@buildList
+        }
         add(ShortcutState(Shortcut.FAST_FORWARD, Shortcut.FAST_FORWARD.label, value = ffSpeed?.let { "${it}x" }, on = ff))
         if (rewind != null) add(ShortcutState(Shortcut.REWIND, Shortcut.REWIND.label, on = rewind))
         micTile(mic)?.let(::add)
+        touchLockTile(touchLock)?.let(::add)
         add(ShortcutState(Shortcut.RESET, Shortcut.RESET.label))
     }
 
     private fun micTile(mic: Boolean?): ShortcutState? =
         mic?.let { ShortcutState(Shortcut.MIC, Shortcut.MIC.label, value = if (it) "Shown" else "Hidden", on = it) }
+
+    private fun touchLockTile(locked: Boolean?): ShortcutState? =
+        locked?.let { ShortcutState(Shortcut.TOUCH_LOCK, Shortcut.TOUCH_LOCK.label, value = if (it) "Locked" else "Unlocked", on = it) }
 
     /**
      * The Shortcuts tab's session card: for [netplay] (the session this screen plays in; [ended] once it is over and the
@@ -316,6 +328,7 @@ object GamePanelModel {
         Shortcut.FAST_FORWARD -> s.on?.let { GamePanelEvent.SetFastForward(on = !it) }
         Shortcut.REWIND -> s.on?.let { GamePanelEvent.SetRewind(on = !it) }
         Shortcut.MIC -> s.on?.let { GamePanelEvent.SetMicButton(shown = !it) }
+        Shortcut.TOUCH_LOCK -> s.on?.let { GamePanelEvent.SetTouchLock(locked = !it) }
         Shortcut.RESET -> GamePanelEvent.Reset
     }
 

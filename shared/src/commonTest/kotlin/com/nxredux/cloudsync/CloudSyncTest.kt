@@ -2,6 +2,7 @@ package com.nxredux.cloudsync
 
 import com.nxredux.mobile.library.FakeRomsSource
 import com.nxredux.mobile.library.GameEntry
+import com.nxredux.mobile.library.ensureDirs
 import com.nxredux.mobile.library.SystemFolder
 import com.nxredux.mobile.runner.ContentRef
 import com.nxredux.mobile.runner.CoreRegistry

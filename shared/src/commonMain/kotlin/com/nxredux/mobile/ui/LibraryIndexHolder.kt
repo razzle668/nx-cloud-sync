@@ -42,7 +42,7 @@ internal class LibraryIndexHolder(
     private val onArtShown: suspend (LibraryIndex) -> Unit,
 ) {
     private val lock = Mutex()             // every index read, write and in-memory swap
-    @Volatile private var library: LibraryIndex? = null   // the library as last scanned, read or moved
+    @kotlin.concurrent.Volatile private var library: LibraryIndex? = null   // the library as last scanned, read or moved
 
     // Art results applied to [library] but not yet written ([artUnsaved]) or shown ([artUnshown]); [artSeq] counts them so
     // [artFlushJob] knows they stopped coming. All under [lock].
@@ -68,8 +68,8 @@ internal class LibraryIndexHolder(
     }
     private val landing = ArrayList<Landed>()
 
-    @Volatile private var playableOf: Pair<List<SystemFolder>, Map<GameRef, Listed>>? = null   // [playableLookup] of the systems it was built for
-    @Volatile private var hiddenLookupOf: Pair<LibraryIndex, Map<GameRef, Listed>>? = null     // [gameLookup] of the index it was built for (Hidden)
+    @kotlin.concurrent.Volatile private var playableOf: Pair<List<SystemFolder>, Map<GameRef, Listed>>? = null   // [playableLookup] of the systems it was built for
+    @kotlin.concurrent.Volatile private var hiddenLookupOf: Pair<LibraryIndex, Map<GameRef, Listed>>? = null     // [gameLookup] of the index it was built for (Hidden)
 
     /** The index in memory now, without the lock (see the class note); null before the first read or scan. */
     val snapshot: LibraryIndex? get() = library

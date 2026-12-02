@@ -79,6 +79,8 @@ internal interface GameInputHost : LifecycleOwner {
      * ([InGameMenuModel.takesKey]), so the menu never sees it (MENU, B, Back included).
      */
     fun menuCaptureKey(keyCode: Int, down: Boolean, repeat: Boolean): Boolean
+    val touchUnlockPromptOpen: Boolean
+    fun onUnlockPromptButton(button: NxButton)
     fun backPressed()
     fun pressWiiHome()
     fun recenterWiiMotion()
@@ -1110,6 +1112,11 @@ internal class GameInputRouter(private val host: GameInputHost) {
             if (host.menuCaptureKey(keyCode, down = true, repeat = event.repeatCount > 0)) return true
             if (keyCode == KeyEvent.KEYCODE_BACK) { if (event.repeatCount == 0) host.backPressed(); return true }
             if (event.repeatCount == 0) PadKeymap.buttonFor(keyCode)?.let { host.menuRouter.onEvent(PadEvent.Down(it)) }
+            return true
+        }
+        if (host.touchUnlockPromptOpen) {
+            if (keyCode == KeyEvent.KEYCODE_BACK) { if (event.repeatCount == 0) host.backPressed(); return true }
+            if (event.repeatCount == 0) PadKeymap.buttonFor(keyCode)?.let { host.onUnlockPromptButton(it) }
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_BACK) { if (event.repeatCount == 0) host.backPressed(); return true }

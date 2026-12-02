@@ -33,7 +33,7 @@ object SyncConsoles {
         val paired = pairs.map { it.local }.toSet()
         val lRest = l.filter { it.first !in paired }
         val rRest = r.filter { it.first !in paired }
-        val skipped = sortedSetOf<String>()
+        val skipped = mutableSetOf<String>()
         for ((n, t) in lRest) {
             val mine = lRest.filter { it.second == t }
             val theirs = rRest.filter { it.second == t }
@@ -41,7 +41,7 @@ object SyncConsoles {
         }
         val pairedRemote = pairs.map { it.remote }.toSet()
         rRest.filter { it.first !in pairedRemote }.forEach { skipped += it.second }
-        return Pairing(pairs, skipped.toList())
+        return Pairing(pairs, skipped.sorted())
     }
 
     /**
@@ -71,8 +71,8 @@ object SyncConsoles {
         }
         val bare = l.filter { it.console == null && it.name in remoteNames }.map { it.name }.toSet()
         bare.forEach { n -> pairs += ConsolePair(n, n, l.first { it.name == n }.tag) }
-        val skipped = (l + r).filter { if (it.console == null) it.name !in bare else it.console.id !in paired }.map { it.tag }.toSortedSet()
-        return Pairing(pairs, skipped.toList())
+        val skipped = (l + r).filter { if (it.console == null) it.name !in bare else it.console.id !in paired }.map { it.tag }.distinct().sorted()
+        return Pairing(pairs, skipped)
     }
 
     /**

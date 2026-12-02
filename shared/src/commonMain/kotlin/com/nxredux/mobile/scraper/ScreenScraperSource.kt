@@ -81,7 +81,7 @@ class ScreenScraperSource(
 
     private val pacer = Pacer(RATE_MS, now, sleep)
     /** Written by the job and a single-game fetch at once (one shared source): a whole value, read without a lock. */
-    @Volatile private var quota: SsQuota? = null
+    @kotlin.concurrent.Volatile private var quota: SsQuota? = null
     /** Guards [sinceQuota] (the job and a single-game fetch count lookups together). */
     private val countLock = Mutex()
     private var sinceQuota = 0
@@ -95,7 +95,7 @@ class ScreenScraperSource(
     private val hashes = LinkedHashMap<String, Pair<RomStamp, Pair<Long, Long>>>()
 
     /** When [quota] was read ([now]); with it, a reading from an earlier day is told from today's. */
-    @Volatile private var quotaRead: Pair<SsQuota, Long>? = null
+    @kotlin.concurrent.Volatile private var quotaRead: Pair<SsQuota, Long>? = null
 
     /** The last quota read (null after [forgetQuota] or before any read). */
     val lastQuota: SsQuota? get() = quota

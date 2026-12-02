@@ -36,7 +36,7 @@ object SkinGroups {
         for (a in idx) for (b in idx) if (a < b && together(a, b)) parent[root(a)] = root(b)
         val clusters = idx.groupBy { root(it) }.values.map { it.sorted() }.sortedBy { it.first() }
         val unions = clusters.map { c -> union(c.map { rects.getValue(it) }) }
-        val ids = Array(clusters.size) { sortedSetOf<String>() }
+        val ids = Array(clusters.size) { mutableSetOf<String>() }
         for (c in spec.controls) {
             // a control belongs to the cluster holding its centre in one of its pieces, else in the union, else (a few
             // layouts draw START beside its piece) to the cluster whose piece is nearest
@@ -50,7 +50,8 @@ object SkinGroups {
         // the touch shortcut strip: the frame's, or a piece's (the large layout's, under its touch screen)
         val stripIds = stripsOf(spec).flatMap { st -> st.labels.map { it.id } }
         val groups = clusters.indices.filter { ids[it].isNotEmpty() }.map { i ->
-            SkinGroup(ids[i].joinToString("+"), clusters[i], ids[i].toList(), unions[i], free = false)
+            val sorted = ids[i].sorted()
+            SkinGroup(sorted.joinToString("+"), clusters[i], sorted, unions[i], free = false)
         }
         return if (stripIds.isEmpty()) groups else groups + SkinGroup(STRIP, emptyList(), stripIds, stripRef(spec), free = true)
     }

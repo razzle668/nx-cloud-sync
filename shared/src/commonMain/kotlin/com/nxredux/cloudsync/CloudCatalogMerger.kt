@@ -22,6 +22,7 @@ object CloudCatalogMerger {
         catalog: CloudCatalogResponse?,
         defaultTags: Map<String, String>,
         hidden: Set<String> = emptySet(),
+        serverUrl: String = "",
     ): List<SystemFolder> {
         val remoteGames = catalog?.games?.takeIf { it.isNotEmpty() } ?: return localSystems
 
@@ -42,7 +43,7 @@ object CloudCatalogMerger {
         val folderHintByConsoleTag = HashMap<String, String>()
         for (sys in localSystems) {
             if (!sys.unassigned && !sys.android && sys.folderName.isNotEmpty()) {
-                folderHintByConsoleTag.putIfAbsent(CoreRegistry.consoleTag(sys.tag), sys.folderName)
+                folderHintByConsoleTag.getOrPut(CoreRegistry.consoleTag(sys.tag)) { sys.folderName }
             }
         }
 
@@ -61,34 +62,66 @@ object CloudCatalogMerger {
             val gamePath = GamePath.of(GameRef(CLOUD_SOURCE_ID, relDir, cg.filename))
             if (hidden.isNotEmpty() && gamePath in hidden) continue
 
+            val cleanBase = normalizeServerUrl(serverUrl)
+            val resolvedArtRef = cg.artUrl?.takeIf { it.isNotBlank() }?.let { raw ->
+                when {
+                    raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> ContentRef(raw)
+                    cleanBase.isNotEmpty() -> ContentRef("$cleanBase${if (raw.startsWith('/')) raw else "/$raw"}")
+                    else -> null
+                }
+            }
             val entry = GameEntry(
                 ref = ContentRef("$CLOUD_REF_PREFIX${cg.id}"),
                 fileName = cg.filename,
-                shownName = cg.title.ifEmpty { Names.plainName(Names.stripExtension(cg.filename)) },
+                shownName = cg.displayName?.takeIf { it.isNotBlank() }
+                    ?: cg.title.ifEmpty { Names.plainName(Names.stripExtension(cg.filename)) },
                 folder = ContentRef("$CLOUD_REF_PREFIX$cTag"),
                 sourceId = CLOUD_SOURCE_ID,
                 relativeDir = relDir,
                 lookupDir = lookupDir,
+                boxartRef = resolvedArtRef,
                 subtitle = formatCloudSize(cg.sizeBytes),
                 hiddenCopies = listOf(GameRef(Recents.HOME, relDir, cg.filename)),
                 badge = CLOUD_BADGE,
+                genre = cg.genre,
+                developer = cg.developer,
+                publisher = cg.publisher,
+                releaseYear = cg.releaseYear,
+                maxPlayers = cg.maxPlayers,
+                topRank = cg.topRank,
+                isHiddenGem = cg.isHiddenGem,
             )
             remoteByTag.getOrPut(effectiveTag) { ArrayList() } += entry
         }
 
-        // Ensure local games that also exist on the server carry their cloud GameRef in hiddenCopies so pins/collections survive rescans
-        val cloudKeys = remoteGames.mapTo(HashSet()) { cloudLookupKey(CoreRegistry.consoleTag(it.console), it.filename) }
+        // Ensure local games that also exist on the server carry their cloud GameRef in hiddenCopies and server metadata
+        val cloudByKey = remoteGames.associateBy { cloudLookupKey(CoreRegistry.consoleTag(it.console), it.filename) }
         val (unassigned, regularRaw) = localSystems.partition { it.unassigned }
         val regular = regularRaw.map { sys ->
             if (sys.android) return@map sys
             val cTag = CoreRegistry.consoleTag(sys.tag)
             var changed = false
             val nextGames = sys.games.map { g ->
-                if (!isCloudOnly(g) && g.sourceId == Recents.HOME && cloudLookupKey(cTag, g.fileName) in cloudKeys) {
+                val cg = if (!isCloudOnly(g)) cloudByKey[cloudLookupKey(cTag, g.fileName)] else null
+                if (cg != null) {
                     val cloudAlias = GameRef(CLOUD_SOURCE_ID, g.relativeDir, g.fileName)
-                    if (cloudAlias !in g.hiddenCopies) {
+                    val nextHidden = if (g.sourceId == Recents.HOME && cloudAlias !in g.hiddenCopies) g.hiddenCopies + cloudAlias else g.hiddenCopies
+                    if (nextHidden !== g.hiddenCopies ||
+                        g.genre != cg.genre || g.developer != cg.developer || g.publisher != cg.publisher ||
+                        g.releaseYear != cg.releaseYear || g.maxPlayers != cg.maxPlayers ||
+                        g.topRank != cg.topRank || g.isHiddenGem != cg.isHiddenGem
+                    ) {
                         changed = true
-                        g.copy(hiddenCopies = g.hiddenCopies + cloudAlias)
+                        g.copy(
+                            hiddenCopies = nextHidden,
+                            genre = cg.genre ?: g.genre,
+                            developer = cg.developer ?: g.developer,
+                            publisher = cg.publisher ?: g.publisher,
+                            releaseYear = cg.releaseYear ?: g.releaseYear,
+                            maxPlayers = cg.maxPlayers ?: g.maxPlayers,
+                            topRank = cg.topRank ?: g.topRank,
+                            isHiddenGem = cg.isHiddenGem || g.isHiddenGem,
+                        )
                     } else g
                 } else g
             }

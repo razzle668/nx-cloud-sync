@@ -67,7 +67,10 @@ object NetplayLinkOptions {
     const val NDS_MAC_MODE = "melonds_mac_address_mode"
 
     /** This install's DS MAC from [seed]: Nintendo's prefix and the seed's low three bytes, so two phones never share one. */
-    fun ndsMac(seed: Int): String = "00:08:BF:%02X:%02X:%02X".format((seed shr 16) and 0xFF, (seed shr 8) and 0xFF, seed and 0xFF)
+    fun ndsMac(seed: Int): String {
+        fun hexByte(v: Int) = (v and 0xFF).toString(16).uppercase().padStart(2, '0')
+        return "00:08:BF:${hexByte(seed shr 16)}:${hexByte(seed shr 8)}:${hexByte(seed)}"
+    }
 
     /** The PSP ad hoc link's variables, read by the runner and the PPSSPP core ([pspLink]). */
     const val PSP_MODE = "nx_psp_link"

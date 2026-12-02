@@ -147,6 +147,10 @@ internal interface ContextMenuHost {
 
     /** Deletes only the local ROM file of [entry] from the phone, leaving cloud ROMs and saves untouched. */
     suspend fun deleteFromDevice(entry: Listed): Boolean = false
+
+    fun hideConsole(displayName: String) {}
+
+    fun unhideConsole(displayName: String) {}
 }
 
 /**
@@ -285,6 +289,11 @@ internal class ContextMenuController(
         return true
     }
 
+    fun openHiddenConsoles(hidden: Set<String>) {
+        if (hidden.isEmpty() || _screen.value.contextMenu != null) return
+        setMenu(ContextMenu(null, ContextMenus.hiddenConsoleItems(hidden), title = "Hidden consoles"))
+    }
+
     /** What every main menu menu ends with: the hidden tabs (none over a pushed tab), then the actions on the apps holding the screens. */
     private fun mainMenuItems(pushed: Boolean): List<ContextItem> = (if (pushed) emptyList() else hiddenTabItems()) +
         topScreenItems(host.topApp, host.bottomApp)
@@ -331,6 +340,7 @@ internal class ContextMenuController(
 
     /** A main-menu row's menu on [category]'s tab; null for a row without one (a console, Pick a game, Kids Mode's Apps). */
     private fun rowMenu(row: MainRow?, fromStart: Boolean, category: MenuCategory?): ContextMenu? = when (row) {
+        is MainRow.System -> if (category == MenuCategory.CONSOLES && !host.kidsOn) ContextMenu(null, ContextMenus.consoleItems(), console = row.system.displayName) else null
         is MainRow.Collection -> ContextMenu(null, ContextMenus.collectionItems(), collection = row.name)
         is MainRow.Pin -> ContextMenu(row.entry, ContextMenus.pinRowItems(netplay = homeNetplay(row.entry), fromStart = fromStart, aResumes = host.aResumes))
         is MainRow.Shelf -> ContextMenu(row.entry, ContextMenus.homeGameItems(pinned = false, netplay = homeNetplay(row.entry), fromStart = fromStart, aResumes = host.aResumes))   // never a pinned game
@@ -455,6 +465,8 @@ internal class ContextMenuController(
             ContextKind.PIN -> pin(m)
             ContextKind.UNPIN -> unpin(m)
             ContextKind.HIDE -> hide(m)
+            ContextKind.HIDE_CONSOLE -> { closeContextMenu(); m.console?.let(host::hideConsole) }
+            ContextKind.UNHIDE_CONSOLE -> { val name = m.items.getOrNull(m.index)?.label; closeContextMenu(); name?.let(host::unhideConsole) }
             ContextKind.REMOVE_RECENT -> removeRecent(m)
             ContextKind.REMOVE_FROM_COLLECTION -> ((_screen.value as? Screen.Games)?.source?.base as? ListSource.Collection)?.let { removeFromCollection(m, it.name) } ?: closeContextMenu()
             ContextKind.RENAME -> setMenu(m.copy(prompt = MenuPrompt.Rename(m.game.game.shownName), promptFocus = -1))
@@ -604,7 +616,7 @@ internal class ContextMenuController(
             ContextKind.EMULATOR -> { val from = consoleOf(m) ?: return closeContextMenu(); if (value == from.tag) closeContextMenu() else applyTag(m, value) }
             ContextKind.CONSOLE -> CoreRegistry.consoles.firstOrNull { it.id == value }?.let { c -> applyTag(m, c.defaultTagFor(settings.defaultTags[c.id])) }
             ContextKind.ADD_TO_COLLECTION -> if (value.isEmpty()) setMenu(m.copy(sub = null, prompt = MenuPrompt.NewCollection(), promptFocus = -1)) else addToCollection(m, value)
-            ContextKind.PIN, ContextKind.UNPIN, ContextKind.HIDE, ContextKind.RENAME,
+            ContextKind.PIN, ContextKind.UNPIN, ContextKind.HIDE, ContextKind.HIDE_CONSOLE, ContextKind.UNHIDE_CONSOLE, ContextKind.RENAME,
             ContextKind.REMOVE_FROM_COLLECTION, ContextKind.REMOVE_RECENT, ContextKind.GAME_SETTINGS, ContextKind.FETCH_ART, ContextKind.CHANGE_ART,
             ContextKind.PIN_TOOL, ContextKind.UNPIN_TOOL, ContextKind.ADD_TO_TOOLS, ContextKind.REMOVE_FROM_TOOLS,
             ContextKind.RENAME_COLLECTION, ContextKind.DELETE_COLLECTION, ContextKind.DELETE_FROM_DEVICE, ContextKind.NETPLAY, ContextKind.PLAY_FROM_START, ContextKind.RESUME,

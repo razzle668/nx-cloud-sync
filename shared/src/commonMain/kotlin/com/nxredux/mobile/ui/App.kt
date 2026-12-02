@@ -605,6 +605,7 @@ internal fun PageContent(state: AppState, page: Screen, pageSelection: State<Lis
                     minimalOpening = minimalOpening.value?.takeIf { s.category != null && it.page == s.category },
                     canSearch = state.canSearch,
                     onKidsLock = state::kidsParentPressed.takeIf { state.kidsModeState.collectAsState().value is KidsMode.Open },
+                    onUnhideConsoles = state::openHiddenConsoles.takeIf { state.hasHiddenConsoles },
                     onTopScreen = { state.openTopScreenMenu(); Unit }.takeIf { state.topScreenActions.collectAsState().value },
                     // Per page (s, not the screen now: a sliding-out page keeps its own): the screen carries its hidden tabs
                     // (none over a pushed one), so both follow every rebuild. With none, a long press on a tab word is a plain tap.
@@ -810,6 +811,7 @@ internal fun GamesPage(state: AppState, s: Screen.Games, selection: State<ListSe
             onLayout = state::toggleLayoutMenu.takeIf { icons.layout }, layoutOpen = s.layoutMenu != null,
             // Layouts → Achievements panel Hide: no icon or hint (X and the game's menu still open it).
             onAchievements = state::toggleRaPanel.takeIf { trophy }, achievementsOpen = raPanel != null,
+            onUnhideGames = state::openHiddenGames.takeIf { state.hasHiddenGames },
             minimalOpening = minimalOpening.value?.takeIf { it.page == s.source },
             jumpHint = s.isTab, tabRow = tabRow,
             onKidsLock = state::kidsParentPressed.takeIf { s.isTab && kidsOpen }, titleFor = titleFor,

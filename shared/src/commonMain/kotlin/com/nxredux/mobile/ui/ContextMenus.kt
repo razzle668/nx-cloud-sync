@@ -10,7 +10,7 @@ import com.nxredux.mobile.runner.CoreRegistry
 import com.nxredux.mobile.runner.SystemRows
 import com.nxredux.mobile.settings.MenuCategory
 
-enum class ContextKind { PIN, UNPIN, HIDE, RENAME, ADD_TO_COLLECTION, GAME_SETTINGS, REMOVE_FROM_COLLECTION, REMOVE_RECENT, EMULATOR, CONSOLE, FETCH_ART, CHANGE_ART, PIN_TOOL, UNPIN_TOOL, ADD_TO_TOOLS, REMOVE_FROM_TOOLS, RENAME_COLLECTION, DELETE_COLLECTION, DELETE_FROM_DEVICE, NETPLAY, PLAY_FROM_START, RESUME, OPEN_GAMES, OPEN_CONSOLES, OPEN_COLLECTIONS, OPEN_TOOLS, ACHIEVEMENTS, SWAP_SCREENS, MOVE_TOP_APP_DOWN, MOVE_BOTTOM_APP_UP, CLOSE_TOP_APP }
+enum class ContextKind { PIN, UNPIN, HIDE, HIDE_CONSOLE, UNHIDE_CONSOLE, RENAME, ADD_TO_COLLECTION, GAME_SETTINGS, REMOVE_FROM_COLLECTION, REMOVE_RECENT, EMULATOR, CONSOLE, FETCH_ART, CHANGE_ART, PIN_TOOL, UNPIN_TOOL, ADD_TO_TOOLS, REMOVE_FROM_TOOLS, RENAME_COLLECTION, DELETE_COLLECTION, DELETE_FROM_DEVICE, NETPLAY, PLAY_FROM_START, RESUME, OPEN_GAMES, OPEN_CONSOLES, OPEN_COLLECTIONS, OPEN_TOOLS, ACHIEVEMENTS, SWAP_SCREENS, MOVE_TOP_APP_DOWN, MOVE_BOTTOM_APP_UP, CLOSE_TOP_APP }
 
 data class ContextItem(val kind: ContextKind, val label: String)
 
@@ -61,18 +61,25 @@ data class ContextMenu(
     val busy: Boolean = false,
     val tool: ToolRow? = null,
     val collection: String? = null,
+    val console: String? = null,
     /** The caption of a menu with no target: the hidden-tab items alone. */
     val title: String? = null,
     val promptFocus: Int = -1,
 ) {
-    /** The modal's caption: the game's shown name, the tool's label, the collection's name, or [title]. */
-    val caption: String get() = entry?.shown ?: tool?.label ?: collection ?: title.orEmpty()
+    /** The modal's caption: the game's shown name, the tool's label, the collection's name, the console's name, or [title]. */
+    val caption: String get() = entry?.shown ?: tool?.label ?: collection ?: console ?: title.orEmpty()
 }
 
 object ContextMenus {
     private val pin = ContextItem(ContextKind.PIN, "Pin Item")
     private val unpin = ContextItem(ContextKind.UNPIN, "Unpin Item")
     private val hide = ContextItem(ContextKind.HIDE, "Hide Game")
+    private val hideConsole = ContextItem(ContextKind.HIDE_CONSOLE, "Hide Console")
+
+    fun consoleItems(): List<ContextItem> = listOf(hideConsole)
+
+    fun hiddenConsoleItems(consoles: Set<String>): List<ContextItem> =
+        consoles.sorted().map { ContextItem(ContextKind.UNHIDE_CONSOLE, it) }
     private val rename = ContextItem(ContextKind.RENAME, "Rename Rom")
     private val addToCollection = ContextItem(ContextKind.ADD_TO_COLLECTION, "Add to Collection")
     private val gameSettings = ContextItem(ContextKind.GAME_SETTINGS, "Game Settings")

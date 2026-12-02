@@ -141,6 +141,7 @@ internal class PadSkinView(
     onGlass: (Float, Float, Boolean) -> Unit = { _, _, _ -> },
     private val bare: Boolean = false,
 ) : FrameLayout(context) {
+    init { setWillNotDraw(false) }
     private val glass = SkinGlassPass(onGlass)
 
     /** The skin itself: its own view, so its drawing is kept and replayed while only the shades over it change. */
@@ -203,6 +204,26 @@ internal class PadSkinView(
         }
     /** What a key on the console's keypad sends ([com.nxredux.mobile.ui.nx.colecoKeypad]); null: the skin has no keypad. */
     var keypad: ((KeypadKey) -> KeypadPress)? = null
+    /** Called when the player taps the Lock button drawn just to the right of START. */
+    var onLockTap: (() -> Unit)? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            layer.invalidate()
+            invalidate()
+        }
+    private var lockPointerId: Long? = null
+    private val lockBodyRect = android.graphics.RectF()
+    private val lockShackleRect = android.graphics.RectF()
+    private val lockIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = STRIP_PILL_OFF_INK
+        style = Paint.Style.FILL
+    }
+    private val lockShacklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = STRIP_PILL_OFF_INK
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     /**
      * The keypad shows over the picture and takes its touches: a key is held as long as the thumb, and its release
      * closes the keypad; a touch off the keys and the caps closes it too.
@@ -315,6 +336,7 @@ internal class PadSkinView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0 && (w != oldw || h != oldh)) onResized()
+        invalidate()
     }
 
     /** The skin: slices, pieces, labels (the [layer]'s drawing). */
@@ -395,6 +417,7 @@ internal class PadSkinView(
             canvas.drawText(text, c.x, wy + cap / 2f, slotLabel)
         }
         canvas.restore()
+        drawLockButton(canvas)
     }
 
     /** The held caps' shades over the skin layer (a press redraws only these). */
@@ -418,7 +441,51 @@ internal class PadSkinView(
             is SkinPressShape.Circle -> canvas.drawCircle(shape.x, shape.y, shape.r, shade)
             is SkinPressShape.Box -> canvas.drawRoundRect(shape.left, shape.top, shape.right, shape.bottom, shape.corner, shape.corner, shade)
         }
+        if (lockPointerId != null) lockSpot()?.let { spot -> canvas.drawCircle(spot.cx, spot.cy, spot.r, shade) }
         if (keypadOpen) drawKeypad(canvas)
+    }
+
+    private data class LockSpot(val cx: Float, val cy: Float, val r: Float)
+
+    private fun lockSpot(canvasW: Int = width): LockSpot? {
+        if (stripHidden || onLockTap == null) return null
+        val w = if (canvasW > 0) canvasW else layer.width
+        if (w <= 0) return null
+        val start = shown?.controls?.firstOrNull { it.spec.id == "START" } ?: return null
+        val d = resources.displayMetrics.density
+        val startHalfW = maxOf(start.spec.hw, start.spec.r, start.spec.capR)
+        val r = (15f * d).coerceAtMost(maxOf(start.spec.hh, start.spec.r, 12f * d) * 1.05f).coerceAtLeast(12f * d)
+        val gap = 10f * d
+        val cx = (start.x + startHalfW + gap + r).coerceAtMost(w - r - 8f * d)
+        if (cx - r < start.x + startHalfW * 0.4f) return null
+        return LockSpot(cx, start.y, r)
+    }
+
+    private fun hitLock(x: Float, y: Float): Boolean {
+        val spot = lockSpot() ?: return false
+        val slop = 6f * resources.displayMetrics.density
+        val dx = x - spot.cx
+        val dy = y - spot.cy
+        return dx * dx + dy * dy <= (spot.r + slop) * (spot.r + slop)
+    }
+
+    private fun drawLockButton(canvas: Canvas) {
+        val spot = lockSpot(canvas.width) ?: return
+        pillFill.color = STRIP_PILL_OFF_FILL
+        canvas.drawCircle(spot.cx, spot.cy, spot.r, pillFill)
+        canvas.drawCircle(spot.cx, spot.cy, spot.r, pillRing)
+        // Draw crisp lock glyph centered inside the circle.
+        val s = spot.r * 0.46f
+        val bodyW = s * 1.45f
+        val bodyH = s * 1.1f
+        val bodyTop = spot.cy - bodyH * 0.15f
+        lockBodyRect.set(spot.cx - bodyW / 2f, bodyTop, spot.cx + bodyW / 2f, bodyTop + bodyH)
+        canvas.drawRoundRect(lockBodyRect, s * 0.25f, s * 0.25f, lockIconPaint)
+        val shackleW = bodyW * 0.58f
+        val shackleH = s * 0.9f
+        lockShacklePaint.strokeWidth = (spot.r * 0.14f).coerceAtLeast(2f)
+        lockShackleRect.set(spot.cx - shackleW / 2f, bodyTop - shackleH * 0.85f, spot.cx + shackleW / 2f, bodyTop + shackleH * 0.25f)
+        canvas.drawArc(lockShackleRect, 180f, 180f, false, lockShacklePaint)
     }
 
     private val keypadPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -492,22 +559,51 @@ internal class PadSkinView(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val id = e.getPointerId(0).toLong()
+                if (hitLock(e.getX(0), e.getY(0))) {
+                    lockPointerId = id
+                    invalidate()
+                    return true
+                }
                 val onCap = touch.press(id, e.getX(0), e.getY(0))
                 if (onCap || !keypadOpen) return onCap   // false: the game view gets it
                 keypadDown(id, e.getX(0), e.getY(0))   // the keypad over the picture takes it instead
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val id = e.getPointerId(i).toLong()
+                if (lockPointerId == null && hitLock(e.getX(i), e.getY(i))) {
+                    lockPointerId = id
+                    invalidate()
+                    return true
+                }
                 val onCap = touch.press(id, e.getX(i), e.getY(i))
                 if (!onCap && keypadOpen) keypadDown(id, e.getX(i), e.getY(i)) else glass.down(id, e.getX(i), e.getY(i), onCap = onCap)
             }
             MotionEvent.ACTION_MOVE -> for (p in 0 until e.pointerCount) {
                 val id = e.getPointerId(p).toLong()
+                if (id == lockPointerId) continue
                 touch.move(id, e.getX(p), e.getY(p)); glass.move(id, e.getX(p), e.getY(p))
             }
-            MotionEvent.ACTION_POINTER_UP -> e.getPointerId(i).toLong().let { touch.release(it); glass.up(it); keypadUp(it) }
-            MotionEvent.ACTION_UP -> { keypadUp(e.getPointerId(0).toLong()); touch.releaseAll(); glass.cancel() }
-            MotionEvent.ACTION_CANCEL -> { keypadOpen = false; touch.releaseAll(); glass.cancel() }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val id = e.getPointerId(i).toLong()
+                if (id == lockPointerId) {
+                    lockPointerId = null
+                    invalidate()
+                    if (hitLock(e.getX(i), e.getY(i))) onLockTap?.invoke()
+                } else {
+                    touch.release(id); glass.up(id); keypadUp(id)
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                val id = e.getPointerId(0).toLong()
+                if (id == lockPointerId) {
+                    lockPointerId = null
+                    invalidate()
+                    if (hitLock(e.getX(0), e.getY(0))) onLockTap?.invoke()
+                } else {
+                    keypadUp(id); touch.releaseAll(); glass.cancel()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { lockPointerId = null; keypadOpen = false; touch.releaseAll(); glass.cancel(); invalidate() }
         }
         return true
     }

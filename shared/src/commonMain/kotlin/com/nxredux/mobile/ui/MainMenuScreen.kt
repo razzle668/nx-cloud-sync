@@ -112,6 +112,7 @@ fun MainMenuScreen(
     controllerArt: Boolean = false,       // a List or Carousel Consoles tab: Layouts → Consoles background is Controller
     canSearch: Boolean = false,           // the library has games: the Search icon
     onKidsLock: (() -> Unit)? = null,     // Kids Mode while games are open: the lock icon after Search (the PIN, for a parent)
+    onUnhideConsoles: (() -> Unit)? = null,
     onTopScreen: (() -> Unit)? = null,    // there are actions on the apps on the two screens: the floating button that opens them
     canNetplay: () -> Boolean = { false },   // Home: the selected game has Netplay here (Y opens its sheet): its hint beside the tabs
     onTabMenu: (() -> Unit)? = null,      // a long press on the tab row or the single-tab title: the hidden-tab menu
@@ -156,7 +157,10 @@ fun MainMenuScreen(
         // still get the band: here, behind a List's rows as the tab row's is, so its reach never dims the first row; over
         // the other styles' pages (below).
         val layoutIcon = onLayout.takeIf { LocalHasTouchscreen.current }
-        val topIcons = if (chrome.tabRow) emptyList() else launcherTopActions(onHint, canSearch, onKidsLock = onKidsLock, onLayout = layoutIcon, layoutOpen = layoutOpen)
+        val topIcons = if (chrome.tabRow) emptyList() else launcherTopActions(
+            onHint, canSearch, onKidsLock = onKidsLock, onLayout = layoutIcon, layoutOpen = layoutOpen,
+            onUnhide = onUnhideConsoles.takeIf { screen.category == MenuCategory.CONSOLES },
+        )
         val iconsWidth = topIcons.size * MENU_TAB_ROW_HEIGHT.value
         val topCut = rememberNxListTopCut()
         val iconBand = topIcons.isNotEmpty() && !(home && style != MenuStyle.LIST)

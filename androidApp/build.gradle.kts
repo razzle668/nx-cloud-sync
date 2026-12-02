@@ -1,4 +1,6 @@
 import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -69,7 +71,7 @@ android {
         applicationId = "com.nxredux.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = nxVersionCode
+        versionCode = if (findProperty("nxVersionName") != null) nxVersionCode else nxVersionCode + ((System.currentTimeMillis() / 60000L) % 100000L).toInt()
         versionName = nxVersionName
         ndk { abiFilters += listOf("arm64-v8a") }
         buildConfigField("String", "GIT_COMMIT", buildConfigString(gitCommit))
@@ -105,7 +107,7 @@ android {
         // release app with its own data, so an adb test build never replaces a user's install.
         debug {
             applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
+            versionNameSuffix = "-dev.${LocalDateTime.now().format(DateTimeFormatter.ofPattern("MMdd-HHmm"))}"
             buildConfigField("String", "UPDATE_FEED", buildConfigString((findProperty("nxUpdateFeed") as String?)?.trim()?.ifEmpty { null } ?: githubUpdateFeed))
         }
         release {

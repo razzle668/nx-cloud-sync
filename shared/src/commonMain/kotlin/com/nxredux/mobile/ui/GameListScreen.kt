@@ -66,6 +66,7 @@ import com.nxredux.mobile.shared.res.menu_icon_achievements
 import com.nxredux.mobile.shared.res.menu_icon_lock
 import com.nxredux.mobile.shared.res.nav_icon_recent
 import com.nxredux.mobile.shared.res.nav_icon_search
+import com.nxredux.mobile.shared.res.nav_icon_unhide
 import com.nxredux.mobile.ui.nx.LocalLauncherChrome
 import com.nxredux.mobile.ui.nx.Hint
 import com.nxredux.mobile.ui.nx.LocalNxColors
@@ -143,6 +144,7 @@ fun GameListScreen(
     layoutOpen: Boolean = false,          // the dropdown is open: its icon lit
     onAchievements: (() -> Unit)? = null, // the trophy icon (touchscreens) and X's hint: the achievements panel
     achievementsOpen: Boolean = false,    // the panel is open: its icon lit
+    onUnhideGames: (() -> Unit)? = null,
     minimalOpening: MinimalOpening? = null,   // Minimal: this list's selected row opening as a folder: the others fade
     jumpHint: Boolean = false,            // the Games tab: L2 Jump leads the hints
     // The Games tab: the main menu's bottom row in the hint bar's place, given the hints ([GameListFrame]'s tabRow).
@@ -177,7 +179,7 @@ fun GameListScreen(
             info = info, onGridLayout = onGridLayout, onPageRows = onPageRows, tileInfo = tileInfo, layoutKey = layoutKey,
             emptyText = emptyText.takeIf { entries.isEmpty() }, artBox = artBox,
             onSearch = onSearch, onLayout = onLayout, layoutOpen = layoutOpen,
-            onAchievements = onAchievements, achievementsOpen = achievementsOpen, minimalOpening = minimalOpening,
+            onAchievements = onAchievements, achievementsOpen = achievementsOpen, onUnhideGames = onUnhideGames, minimalOpening = minimalOpening,
             tabRow = tabRow, onKidsLock = onKidsLock, titleFor = titleFor, filterBar = filterBar,
         )
     }
@@ -237,6 +239,7 @@ internal fun GameListFrame(
     recentIcon: Boolean = true,   // false inside Recent itself: no Recent icon on touch
     onSearch: (() -> Unit)? = null, onLayout: (() -> Unit)? = null, layoutOpen: Boolean = false,   // a game list's Search and Layout icons
     onAchievements: (() -> Unit)? = null, achievementsOpen: Boolean = false,   // and its trophy icon
+    onUnhideGames: (() -> Unit)? = null,
     minimalOpening: MinimalOpening? = null,   // Minimal: this list's selected row opening as a folder: the others fade
     tabRow: (@Composable (hints: State<List<Hint>>) -> Unit)? = null,   // the Games tab: the main menu's bottom row, no hint bar
     onKidsLock: (() -> Unit)? = null,   // the Games tab: the main menu's lock icon (a Kids play window)
@@ -250,7 +253,7 @@ internal fun GameListFrame(
     val titleOf = remember(title, titleFor) { titleFor ?: { title } }
     // The page's icons, built once for the title row's right or, with Page title Off, the page's top right.
     val touch = touchOnly()
-    val titleIcons = gameListTitleIcons(chrome, hints.value, onHint, recentIcon, touch, LocalHasTouchscreen.current, onSearch, onLayout, layoutOpen, onAchievements, achievementsOpen, onKidsLock)
+    val titleIcons = gameListTitleIcons(chrome, hints.value, onHint, recentIcon, touch, LocalHasTouchscreen.current, onSearch, onLayout, layoutOpen, onAchievements, achievementsOpen, onKidsLock, onUnhideGames)
     // The Games tab's top band, title header and icons stay put while the pages slide between tabs, as the main menu's.
     val fixed = if (tabbed) Modifier.pageFixed() else Modifier
     // The Games tab has no hint bar: its hints go to the bottom row, and the body runs down to it.
@@ -492,16 +495,18 @@ internal fun gameListTitleIcons(
     touchscreen: Boolean = false, onSearch: (() -> Unit)? = null, onLayout: (() -> Unit)? = null, layoutOpen: Boolean = false,
     onAchievements: (() -> Unit)? = null, achievementsOpen: Boolean = false,
     onKidsLock: (() -> Unit)? = null,   // the Games tab in a Kids play window: the main menu's lock, after the rest
+    onUnhideGames: (() -> Unit)? = null,
 ): List<TopIconAction> {
     if (onHint == null) return emptyList()
     val launcher = if (touchscreen) buildList {
         if (recentIcon) add(TopIconAction(Res.drawable.nav_icon_recent, "Recent") { onHint(NxButton.SELECT) })
         onSearch?.let { add(TopIconAction(Res.drawable.nav_icon_search, "Search", onClick = it)) }
+        onUnhideGames?.let { add(TopIconAction(Res.drawable.nav_icon_unhide, "Unhide", onClick = it)) }
         onLayout?.let { add(TopIconAction(Res.drawable.nav_icon_layout, "Layout", lit = layoutOpen, onClick = it)) }
         onAchievements?.let { add(TopIconAction(Res.drawable.menu_icon_achievements, "Achievements", lit = achievementsOpen, onClick = it)) }
     }
     // Recent, always an icon; the page's own icons on touch only (a pad has the button).
-    else launcherTopActions(onHint, canSearch = false, recent = recentIcon)
+    else launcherTopActions(onHint, canSearch = false, recent = recentIcon, onUnhide = onUnhideGames)
     val lock = onKidsLock?.let { listOf(TopIconAction(Res.drawable.menu_icon_lock, "Parent", onClick = it)) }.orEmpty()
     return launcher + lock + if (touch) hints.touchIcons(onHint) else emptyList()
 }

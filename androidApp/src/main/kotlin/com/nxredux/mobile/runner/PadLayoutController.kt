@@ -81,6 +81,7 @@ internal interface PadLayoutHost {
     fun onPadShortcut(slot: TouchSlot, down: Boolean)
     /** The DS / 3DS split's Panel pill as a corner button: what its tap does; null while there is none to show. */
     fun cornerPanel(): (() -> Unit)?
+    fun setTouchLocked(locked: Boolean)
     /** A pad skin's SAVE / LOAD (the last-used slot), REWIND (held) or FAST (toggled) button: press ([down]) or release. */
     fun onSkinShortcut(action: SkinAction, down: Boolean)
     fun isLandscape(orientation: Int): Boolean
@@ -550,6 +551,7 @@ internal class PadLayoutController(private val host: PadLayoutHost, private val 
         view.stripHidden = stripHiddenNow()
         if (!bare) view.underMenu = skinUnderMenu
         view.shortcuts = host.padShortcuts
+        view.onLockTap = { host.setTouchLocked(true) }
         return view
     }
 
@@ -854,6 +856,7 @@ internal class PadLayoutController(private val host: PadLayoutHost, private val 
                         shortcuts = cornerShortcuts(host.padShortcuts, padDrawn = false),
                         onShortcut = host::onPadShortcut,
                         panel = host.cornerPanel(),
+                        onLock = { host.setTouchLocked(true) },
                     )
                 }
             }

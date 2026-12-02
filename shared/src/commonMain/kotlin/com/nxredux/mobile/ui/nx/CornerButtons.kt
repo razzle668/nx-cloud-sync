@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nxredux.mobile.shared.res.Res
+import com.nxredux.mobile.shared.res.menu_icon_lock
 import com.nxredux.mobile.shared.res.pad_mic
 import com.nxredux.mobile.shortcuts.TouchSlot
 import org.jetbrains.compose.resources.painterResource
@@ -64,9 +65,14 @@ fun cornerShortcuts(shortcuts: Map<TouchSlot, TouchShortcut>, padDrawn: Boolean)
 @Composable
 fun CornerButtons(
     mic: PadMic?, shortcuts: List<Pair<TouchSlot, TouchShortcut>>, onShortcut: (TouchSlot, Boolean) -> Unit,
-    modifier: Modifier = Modifier, panel: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, panel: (() -> Unit)? = null, onLock: (() -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(CORNER_MARGIN)) {
+        if (onLock != null) {
+            CornerButton(on = false, CircleShape, Modifier.align(Alignment.TopEnd).size(40.dp), onPress = { down -> if (!down) onLock() }) {
+                Icon(painterResource(Res.drawable.menu_icon_lock), contentDescription = "Lock touch", tint = cornerInk(false), modifier = Modifier.size(20.dp))
+            }
+        }
         if (mic != null) {
             CornerButton(mic.on, CircleShape, Modifier.align(Alignment.BottomStart).size(CORNER_BUTTON_HEIGHT), onPress = { down -> if (down) mic.onTap() }) {
                 Icon(painterResource(Res.drawable.pad_mic), contentDescription = "Mic", tint = cornerInk(mic.on), modifier = Modifier.size(MIC_ICON_SIZE))

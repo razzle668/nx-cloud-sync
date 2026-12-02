@@ -487,6 +487,10 @@ interface AppSettings {
     var hleBiosNoticeShown: Set<String>
         get() = emptySet()
         set(@Suppress("UNUSED_PARAMETER") value) {}
+    /** Consoles hidden from the Consoles tab via long-press -> Hide Console (by display name). */
+    var hiddenConsoles: Set<String>
+        get() = emptySet()
+        set(@Suppress("UNUSED_PARAMETER") value) {}
 
     /**
      * Settings → Emulation → A resumes (default on): A on a game with a save state continues from it. Off: A starts it

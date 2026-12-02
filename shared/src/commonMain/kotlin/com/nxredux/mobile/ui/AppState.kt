@@ -1312,7 +1312,7 @@ class AppState(
             consoles = withAndroidConsole(
                 systemsCache.filter { !it.unassigned }.groupBy { it.displayName }.values.map { MainRow.System(it) },
                 androidConsole.also { menuAndroidConsole = it },
-            ),
+            ).filter { it !is MainRow.System || it.system.displayName !in deps.settings.hiddenConsoles },
             collections = collectionCounter.collectionNames.map { MainRow.Collection(it, collectionCounter.countOf(it)) },   // as counted so far; the rest come after
             tools = tools,
             homeStyle = homeStyle(),
@@ -3869,6 +3869,8 @@ class AppState(
                 cloudSync.deleteLocalRomOnly(entry) { g ->
                     mutateIndex(IndexRefresh(counts = true)) { cur -> cur?.let { cloudSync.withoutLocalGame(it, g) } }
                 }
+            override fun hideConsole(displayName: String) = this@AppState.hideConsole(displayName)
+            override fun unhideConsole(displayName: String) = this@AppState.unhideConsole(displayName)
         },
     )
 
@@ -3903,6 +3905,29 @@ class AppState(
 
     /** Opens the actions on the apps holding the screens, alone; false with none or a menu already open. */
     fun openTopScreenMenu(): Boolean = !_panelOpen.value && contextMenus.openTopScreenMenu()
+
+    val hasHiddenConsoles: Boolean get() = deps.settings.hiddenConsoles.isNotEmpty()
+    val hasHiddenGames: Boolean get() = hiddenPaths.isNotEmpty()
+
+    fun openHiddenConsoles() {
+        if (!_panelOpen.value) contextMenus.openHiddenConsoles(deps.settings.hiddenConsoles)
+    }
+
+    fun openHiddenGames() {
+        if (!_panelOpen.value && hiddenPaths.isNotEmpty()) openList(ListSource.Hidden)
+    }
+
+    private fun hideConsole(displayName: String) {
+        deps.settings.hiddenConsoles = deps.settings.hiddenConsoles + displayName
+        scope.launch { rebuildMainRows() }
+        showNotice("Hidden $displayName")
+    }
+
+    private fun unhideConsole(displayName: String) {
+        deps.settings.hiddenConsoles = deps.settings.hiddenConsoles - displayName
+        scope.launch { rebuildMainRows() }
+        showNotice("Unhid $displayName")
+    }
 
     fun closeContextMenu() = contextMenus.closeContextMenu()
 

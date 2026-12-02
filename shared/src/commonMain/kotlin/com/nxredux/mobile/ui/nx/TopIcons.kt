@@ -18,6 +18,7 @@ import com.nxredux.mobile.shared.res.menu_icon_lock
 import com.nxredux.mobile.shared.res.nav_icon_layout
 import com.nxredux.mobile.shared.res.nav_icon_recent
 import com.nxredux.mobile.shared.res.nav_icon_search
+import com.nxredux.mobile.shared.res.nav_icon_unhide
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -70,11 +71,13 @@ fun launcherTopActions(
     onKidsLock: (() -> Unit)? = null,
     onLayout: (() -> Unit)? = null,
     layoutOpen: Boolean = false,
+    onUnhide: (() -> Unit)? = null,
 ): List<TopIconAction> {
     val hint = onHint ?: return emptyList()
     return buildList {
         if (recent) add(TopIconAction(Res.drawable.nav_icon_recent, "Recent") { hint(NxButton.SELECT) })
         if (canSearch) add(TopIconAction(Res.drawable.nav_icon_search, "Search") { hint(NxButton.START) })
+        onUnhide?.let { add(TopIconAction(Res.drawable.nav_icon_unhide, "Unhide", onClick = it)) }
         onLayout?.let { add(TopIconAction(Res.drawable.nav_icon_layout, "Layout", lit = layoutOpen, onClick = it)) }
         onKidsLock?.let { add(TopIconAction(Res.drawable.menu_icon_lock, "Parent", onClick = it)) }
     }

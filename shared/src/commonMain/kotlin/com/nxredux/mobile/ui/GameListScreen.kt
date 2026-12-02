@@ -149,6 +149,7 @@ fun GameListScreen(
     tabRow: (@Composable (hints: State<List<Hint>>) -> Unit)? = null,
     onKidsLock: (() -> Unit)? = null,     // the Games tab in a Kids play window: the lock icon, as the main menu's
     titleFor: (() -> String)? = null,     // the Games tab: its title as it is now (the highlighted game's console), read where drawn
+    filterBar: (@Composable () -> Unit)? = null, // optional horizontal filter chip bar below the header
 ) {
     val index = rememberUpdatedState(selectedIndex)
     val resume = rememberUpdatedState(canResume)
@@ -177,7 +178,7 @@ fun GameListScreen(
             emptyText = emptyText.takeIf { entries.isEmpty() }, artBox = artBox,
             onSearch = onSearch, onLayout = onLayout, layoutOpen = layoutOpen,
             onAchievements = onAchievements, achievementsOpen = achievementsOpen, minimalOpening = minimalOpening,
-            tabRow = tabRow, onKidsLock = onKidsLock, titleFor = titleFor,
+            tabRow = tabRow, onKidsLock = onKidsLock, titleFor = titleFor, filterBar = filterBar,
         )
     }
 }
@@ -240,6 +241,7 @@ internal fun GameListFrame(
     tabRow: (@Composable (hints: State<List<Hint>>) -> Unit)? = null,   // the Games tab: the main menu's bottom row, no hint bar
     onKidsLock: (() -> Unit)? = null,   // the Games tab: the main menu's lock icon (a Kids play window)
     titleFor: (() -> String)? = null,   // the Games tab: [title] as it is now, read only where it is drawn
+    filterBar: (@Composable () -> Unit)? = null,
 ) {
     // Layouts → Page title and Button hints, in effect ([LocalLauncherChrome]): hidden, the hint bar keeps its room; the
     // title's goes to the body (a List gets more rows, the other styles centre in it). The Games tab's as a console list's.
@@ -344,6 +346,7 @@ internal fun GameListFrame(
                 // A List runs up under the icons too, its rows level with them stopping short of them ([LocalNxListTopCut]).
                 val top = topIconsRoom(chrome.listTitle, titleIcons.isNotEmpty())
                 if (top.pad > 0.dp && style != MenuStyle.LIST) Spacer(Modifier.height(top.pad))
+                filterBar?.invoke()
                 val titleRoom = top.titleRoom
                 // A Grid, Carousel or Backdrop body in the scaffold's slot: no info band (a Grid's game info is in its tile, a
                 // row's under its centre item), so it runs from the title down to the hint bar, or with Button hints hidden

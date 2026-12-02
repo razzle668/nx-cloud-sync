@@ -130,7 +130,16 @@ sealed interface Screen {
      * choice of [GameListLayouts.choices]. [tabBar]: this list is a main menu tab (the Games tab, [isTab]), drawn under
      * the tab row; null for every other list.
      */
-    data class Games(val source: ListSource, val entries: List<Listed>, val menu: ContextMenu? = null, val search: String? = null, val layoutMenu: Int? = null, val tabBar: TabBar? = null) : Screen
+    data class Games(
+        val source: ListSource,
+        val entries: List<Listed>,
+        val menu: ContextMenu? = null,
+        val search: String? = null,
+        val layoutMenu: Int? = null,
+        val tabBar: TabBar? = null,
+        val activeFilter: com.nxredux.cloudsync.ConsoleFilter = com.nxredux.cloudsync.ConsoleFilter.All,
+        val unfilteredEntries: List<Listed> = entries,
+    ) : Screen
     /**
      * [confirmRemove]: the "remove from recents?" dialog is open over the entry at [index]. [list]: Layouts → Game
      * Switcher layout is List (read on opening): a game list's List, UP/DOWN in place of LEFT/RIGHT.

@@ -18,7 +18,7 @@ class NetplayCoresTest {
             "MD" to listOf(pico, gpgx), "SMS" to listOf(pico, gpgx), "GG" to listOf(pico, gpgx), "SG1000" to listOf(pico, gpgx), "SEGACD" to listOf(pico, gpgx),
             "GPGX" to listOf(gpgx, pico), "32X" to listOf(pico),
             "PS" to listOf("pcsx_rearmed", "swanstation"), "PSX" to listOf("swanstation", "pcsx_rearmed"),
-            "FBN" to listOf("fbneo"),
+            "FBN" to listOf("mame2003_plus"),
             "N64" to listOf("mupen64plus_next"),
             "GB" to listOf("gambatte"), "GBC" to listOf("gambatte"), "GBA" to listOf("gpsp", "mgba"), "MGBA" to listOf("mgba", "gpsp"),
             "3DS" to listOf("azahar"), "NDS" to listOf("melondsds"), "PSP" to listOf("ppsspp"), "DC" to listOf("flycast"),

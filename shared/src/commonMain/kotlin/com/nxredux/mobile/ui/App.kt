@@ -1,5 +1,6 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.CloudSyncOverlay
 import com.nxredux.mobile.ui.keyboard.LocalPromptKeyboard
 import com.nxredux.mobile.ui.keyboard.NxKeyboardBar
 import com.nxredux.mobile.ui.keyboard.PromptKeyboard
@@ -24,6 +25,7 @@ import com.nxredux.mobile.ui.nx.abstractArtFetcher
 import com.nxredux.mobile.ui.nx.fileRefMapper
 import com.nxredux.mobile.ui.nx.nxColorsFor
 import com.nxredux.mobile.ui.nx.abstractArtKeyer
+import com.nxredux.mobile.ui.nx.httpArtFetcher
 import androidx.compose.animation.AnimatedContent
 import com.nxredux.mobile.ui.nx.LocalPageSlide
 import com.nxredux.mobile.ui.nx.LocalTabSwipe
@@ -153,7 +155,12 @@ import com.nxredux.mobile.ui.nx.splitWindow
  * drops a ref's `?v=` version, so a screenshot rewritten under the same name would otherwise show from the memory cache.
  */
 internal fun nxImageLoader(context: PlatformContext): ImageLoader =
-    ImageLoader.Builder(context).components { fileRefMapper()?.let { add(it) }; add(abstractArtFetcher()); abstractArtKeyer()?.let { add(it) } }
+    ImageLoader.Builder(context).components {
+        fileRefMapper()?.let { add(it) }
+        add(abstractArtFetcher())
+        abstractArtKeyer()?.let { add(it) }
+        httpArtFetcher()?.let { add(it) }
+    }
         .addLastModifiedToFileCacheKey(true)
         .build()
 
@@ -269,6 +276,7 @@ fun App(state: AppState, onPadEvent: (PadEvent) -> Unit = {}, keyboard: Boolean 
                                 NxDialog("Update available", updateText(r), onConfirm = { state.answerUpdate(true) }, confirmLabel = "Update",
                                     onCancel = { state.answerUpdate(false) }, cancelLabel = "Not now", scrimDismisses = false, scrollSteps = state.updateScroll)
                             }
+                            CloudSyncOverlay(state.cloudSync)
                             PageOverlays(state, chooser, error, notice)
                         }
                         // This window is in the hands: the NX keyboard docks under the pages (over the drawn pad when one shows, below).
@@ -761,6 +769,25 @@ internal fun GamesPage(state: AppState, s: Screen.Games, selection: State<ListSe
     val swipe = Modifier.tabSwipe(bar != null && pagedTabs(s) != null && swipeable && s.menu == null && s.search == null && s.layoutMenu == null, state::swipeTab)
     // The Games tab's title: the highlighted game's console, read where the title is drawn.
     val titleFor: (() -> String)? = if (s.isTab) remember(s.entries, selection) { { gamesTabTitle(s.entries, selection.value.index) } } else null
+    val consoleBase = s.source.base as? ListSource.Console
+    val consoleFilters = remember(consoleBase?.system?.tag, s.unfilteredEntries) {
+        if (consoleBase != null && !consoleBase.system.unassigned && !consoleBase.system.android) {
+            com.nxredux.cloudsync.buildConsoleFilters(consoleBase.system.tag, s.unfilteredEntries)
+        } else {
+            emptyList()
+        }
+    }
+    val filterBar: (@Composable () -> Unit)? = if (consoleFilters.isNotEmpty()) {
+        {
+            com.nxredux.cloudsync.ConsoleFilterChipBar(
+                filters = consoleFilters,
+                active = s.activeFilter,
+                filteredCount = s.entries.size,
+                totalCount = s.unfilteredEntries.size,
+                onPick = state::setConsoleFilter,
+            )
+        }
+    } else null
     CompositionLocalProvider(LocalLauncherChrome provides chrome) {
         GameListScreen(
             s.source.title, s.entries, index,
@@ -771,7 +798,7 @@ internal fun GamesPage(state: AppState, s: Screen.Games, selection: State<ListSe
             onSelect = state::select, onOpen = { state.openSelected() }, onHint = state::onButton,
             onLongPress = { state.openContextMenu(it) }, modifier = swipe,
             showTag = s.source == ListSource.Hidden || s.source is ListSource.Search || s.source == ListSource.AllGames,   // a search, and every game, mix consoles
-            emptyText = if (s.source is ListSource.Search || s.source is ListSource.Filtered) "No results" else null,
+            emptyText = if (s.source is ListSource.Search || s.source is ListSource.Filtered || s.activeFilter != com.nxredux.cloudsync.ConsoleFilter.All) "No results" else null,
             // A Grid and a horizontal Carousel both its stats and its details, each in its own place ([gameListInfo]); a
             // Grid's header keeps the stats, its selected tile the details ([gridHeaderInfo], [gridTileInfo]).
             info = { gameListInfo(style, orientation, listInfo, now, current()?.game, meta) },
@@ -786,6 +813,7 @@ internal fun GamesPage(state: AppState, s: Screen.Games, selection: State<ListSe
             minimalOpening = minimalOpening.value?.takeIf { it.page == s.source },
             jumpHint = s.isTab, tabRow = tabRow,
             onKidsLock = state::kidsParentPressed.takeIf { s.isTab && kidsOpen }, titleFor = titleFor,
+            filterBar = filterBar,
         )
     }
     RaPanelOverlay(raPanel.takeIf { state.screen.value === s }, onRow = state::openRaPanelRow, onButton = state::onButton)

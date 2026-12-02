@@ -16,3 +16,6 @@ internal expect fun abstractArtFetcher(): Fetcher.Factory<Uri>
 
 /** The memory cache key for an app's picture (its URL and the installed version), or null where there is none. */
 internal expect fun abstractArtKeyer(): Keyer<Uri>?
+
+/** Fetches and disk-caches remote `http://` / `https://` artwork (e.g. from the cloud sync server's `/art/{id}`). */
+internal expect fun httpArtFetcher(): Fetcher.Factory<Uri>?

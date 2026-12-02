@@ -176,7 +176,7 @@ val requiredCores = listOf(
     "libswanstation_libretro_android.so",
     "libpicodrive_libretro_android.so",
     "libgearcoleco_libretro_android.so",
-    "libfbneo_libretro_android.so",
+    "libmame2003_plus_libretro_android.so",
     "libflycast_libretro_android.so",
 )
 

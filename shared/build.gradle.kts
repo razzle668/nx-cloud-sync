@@ -22,6 +22,15 @@ kotlin {
         androidResources { enable = true }
         withHostTest { }
     }
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64(),
+    ).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "shared"
+            isStatic = true
+        }
+    }
     sourceSets {
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -32,6 +41,11 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sqldelight.native.driver)
         }
         // runTest's scheduler controls (advanceUntilIdle, StandardTestDispatcher) are experimental API. On every test set:
         // the host test compiles commonTest with its own set's settings.

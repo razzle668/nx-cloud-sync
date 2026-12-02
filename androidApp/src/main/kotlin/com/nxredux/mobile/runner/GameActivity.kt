@@ -65,6 +65,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.nxredux.cloudsync.CloudSaveSync
 import com.nxredux.mobile.AppProcess
 import com.nxredux.mobile.BuildConfig
 import com.nxredux.mobile.R
@@ -146,6 +147,7 @@ import com.swordfish.libretrodroid.ScreenRegion
 import com.swordfish.libretrodroid.Variable
 import com.nxredux.mobile.ui.nx.PadProfile
 import com.nxredux.mobile.ui.nx.NxTheme
+import com.nxredux.mobile.ui.nx.TouchLockOverlay
 import com.nxredux.mobile.ui.nx.nxColorsFor
 import androidx.compose.ui.graphics.asImageBitmap
 import com.nxredux.mobile.ui.skinlayout.SkinEditorState
@@ -432,7 +434,18 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     private val menuOpenState = mutableStateOf(false)   // read by the notifications overlay (hides the speed indicator)
     override var menuOpen: Boolean
         get() = menuOpenState.value
-        set(value) { menuOpenState.value = value }
+        set(value) {
+            menuOpenState.value = value
+            if (value) unlockPromptState.value = false
+            syncTouchLockView()
+        }
+    // ---- touch lock ----
+    private val touchLockedState = mutableStateOf(false)
+    private val unlockPromptState = mutableStateOf(false)
+    private val unlockPromptFocus = mutableStateOf(0)
+    private var touchLockView: ComposeView? = null
+    override val touchLocked: Boolean get() = touchLockedState.value
+    override val touchUnlockPromptOpen: Boolean get() = unlockPromptState.value && touchLockedState.value && !menuOpen
     /**
      * Settings → System → Pause when unfocused: another app took the top focus while this window stays visible (split
      * screen, a freeform window, an app on another display), so the game holds, as under the menu, until it is back.
@@ -1044,7 +1057,12 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     override fun onPause() {
         rumbles.forEach { it.pause() }   // no rumble in the background; onResume picks the core's state up again
         // A quit writes the battery save once itself, off the main thread (quitWithAutoState), so nothing here then.
-        if (!quitting) saves.writeBatterySaveOnPause()
+        if (!quitting) {
+            saves.writeBatterySaveOnPause()
+            if (::dataRoot.isInitialized && ::paths.isInitialized && netplay?.onCopy != true) {
+                CloudSaveSync.pushGameSavesAsync(this, settings.cloudServerUrl, dataRoot, paths)
+            }
+        }
         gameNetplay.run?.pause()   // netplay: backgrounded: no input goes out; the other side stalls, 30 s ends the session
         syncMotionSensors(foreground = false)
         // Closes the phone mic at once (the paused core stops reading it); the toggle stays as it is for onResume.
@@ -1348,16 +1366,19 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
         if (!endsProcess) liveGameStore.clear(Process.myPid(), launchId)
         val endUse = usingData
         usingData = false
+        val syncSaves = over && ::dataRoot.isInitialized && ::paths.isInitialized && netplay?.onCopy != true
+        val syncRoot = if (syncSaves) dataRoot else null
+        val syncPaths = if (syncSaves) paths else null
         val app = applicationContext
         if (endsProcess) { ending = true; GameHeartbeat.start(app) }   // a finish without Quit (Back) beats from here
         // After the core's last write (destroyed above); a Binder call to the menu process, so not on this thread.
-        if (endUse || endsProcess || clearMarker) thread(name = if (endsProcess) "game-process-end" else if (endUse) "data-use-end" else "gpu-marker-clear") {
+        if (endUse || endsProcess || clearMarker || syncSaves) thread(name = if (endsProcess) "game-process-end" else if (endUse) "data-use-end" else "gpu-marker-clear") {
             // First: it may wait for a marker commit in flight, and its clear must be queued before endProcess waits for the sends.
             if (clearMarker) driverMarker.clear()
+            if (quitCut && !saves.awaitQuitWrite(QUIT_WRITE_WAIT_MS)) NxLog.w(TAG_LOG, "the quit's save did not end in time")
+            if (syncRoot != null && syncPaths != null) CloudSaveSync.pushGameSavesSync(app, settings.cloudServerUrl, syncRoot, syncPaths)
             if (endUse) runCatching { DataRoot.useEnd(app) }.onFailure { NxLog.w(TAG_LOG, "could not end the data use", it) }
             if (endsProcess) {
-                // The quit's write is still running (the finish it would end with never comes): the process waits for it.
-                if (quitCut && !saves.awaitQuitWrite(QUIT_WRITE_WAIT_MS)) NxLog.w(TAG_LOG, "the quit's save did not end in time")
                 endProcess()
             }
         }
@@ -2426,7 +2447,66 @@ internal class GameActivity : ComponentActivity(), GameInputHost, PadLayoutHost,
     override val menuRouter: InputRouter get() = menu.menuRouter
     override fun menuLayoutParams(orientation: Int, overPanel: Boolean, glass: Boolean): FrameLayout.LayoutParams = menu.menuLayoutParams(orientation, overPanel, glass)
     override fun toggleMenu() = menu.toggleMenu()
-    override fun backPressed() = if (skinEditView != null) skinEditBack() else menu.backPressed()
+    override fun backPressed() {
+        when {
+            skinEditView != null -> skinEditBack()
+            !menuOpen && touchLockedState.value -> {
+                unlockPromptFocus.value = 0
+                unlockPromptState.value = !unlockPromptState.value
+            }
+            else -> menu.backPressed()
+        }
+    }
+
+    override fun onUnlockPromptButton(button: NxButton) {
+        when (button) {
+            NxButton.LEFT, NxButton.RIGHT -> unlockPromptFocus.value = 1 - unlockPromptFocus.value
+            NxButton.A -> if (unlockPromptFocus.value == 0) setTouchLocked(false) else unlockPromptState.value = false
+            NxButton.B -> unlockPromptState.value = false
+            else -> Unit
+        }
+    }
+
+    override fun setTouchLocked(locked: Boolean) {
+        if (touchLockedState.value == locked) return
+        touchLockedState.value = locked
+        unlockPromptState.value = false
+        padLayout.setTouchLocked(locked)
+        menu.menuModel?.setTouchLocked(locked)
+        dual.refreshDualPanel()
+        syncTouchLockView()
+    }
+
+    private fun syncTouchLockView() {
+        val show = touchLockedState.value && !menuOpen
+        if (show && touchLockView == null) {
+            val root = findViewById<FrameLayout>(R.id.root)
+            val view = ComposeView(this).apply {
+                setContent {
+                    val colors = nxColorsFor(settings.accent, settings.secondaryAccent)
+                    NxTheme(colors = colors) {
+                        if (touchLockedState.value && !menuOpenState.value) {
+                            TouchLockOverlay(
+                                promptVisible = unlockPromptState.value,
+                                promptFocus = unlockPromptFocus.value,
+                                onUnlock = { setTouchLocked(false) },
+                                onDismissPrompt = { unlockPromptState.value = false },
+                            )
+                        }
+                    }
+                }
+            }
+            root.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            touchLockView = view
+        }
+        touchLockView?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            touchLockView?.bringToFront()
+            menuView?.bringToFront()
+            notificationsView?.bringToFront()
+            skinEditView?.bringToFront()
+        }
+    }
 
     override fun onShortcut(action: ShortcutAction, down: Boolean) = shortcuts.onShortcut(action, down)
 

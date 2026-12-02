@@ -282,6 +282,8 @@ sealed interface MenuEffect {
     data class SetSpeed(val ff: Boolean?, val rewind: Boolean?) : MenuEffect
     /** The panel's Mic tile: the pad's mic button [shown] or hidden, then close the menu. */
     data class SetMicButton(val shown: Boolean) : MenuEffect
+    /** Touch lock [locked] or unlocked, then close the menu. */
+    data class SetTouchLock(val locked: Boolean) : MenuEffect
     /** The Reset dialog's Reset: restart the game, then close the menu. */
     data object ResetGame : MenuEffect
     /** Adjust buttons: the host opens the skin layout editor over the paused game; the menu stays as it is under it. */
@@ -1252,6 +1254,16 @@ class InGameMenuModel(private val gameTitle: String, private val slotCount: Int,
         fixPanel()
     }
 
+    /** Whether touch input over the game and virtual pad is currently locked. */
+    var touchLocked: Boolean = false
+        private set
+
+    fun setTouchLocked(locked: Boolean) {
+        if (touchLocked == locked) return
+        touchLocked = locked
+        fixPanel()
+    }
+
     /**
      * What the root's game panel draws: the header (the achievement count from [setAchievements] while there is a set),
      * the tabs that apply (the Menu tab has no tiles: the menu's words stand there), the achievements in the chosen order,
@@ -1262,7 +1274,7 @@ class InGameMenuModel(private val gameTitle: String, private val slotCount: Int,
         val key = listOf(
             state.panelTab, state.panelFocus, panelHeader, achievements, achievementsAvailable, achievementSummary, achievementOrder,
             badges, playerSlots, playerPads, sessionLocked, frontendTag, cheats, cheatsAvailable, cheatsFolder, cheatsExpected,
-            patches, patchesAvailable, dolphinPatchCodes, launchNotes,
+            patches, patchesAvailable, dolphinPatchCodes, launchNotes, touchLocked,
         )
         panelCache?.takeIf { it.first == key }?.let { return it.second }
         return buildPanelState().also { panelCache = key to it }
@@ -1283,6 +1295,7 @@ class InGameMenuModel(private val gameTitle: String, private val slotCount: Int,
             GamePanelModel.noCheatsText(cheatsFolder, cheatsExpected),
             patches = panelPatches(), patchesText = GamePanelModel.patchesText(patches, patchCodeEntries(), dolphinPatchCodes).orEmpty(), patchesReset = patches.needsReset(),
             focus = state.panelFocus,
+            touchLocked = touchLocked,
         )
     }
 
@@ -1318,6 +1331,7 @@ class InGameMenuModel(private val gameTitle: String, private val slotCount: Int,
         is GamePanelEvent.SetFastForward -> if (sessionLocked) null else GamePanelModel.speedEffect(event)
         is GamePanelEvent.SetRewind -> if (sessionLocked || speedRewind == null) null else GamePanelModel.speedEffect(event)
         is GamePanelEvent.SetMicButton -> if (netplay || micTile == null) null else MenuEffect.SetMicButton(event.shown)
+        is GamePanelEvent.SetTouchLock -> MenuEffect.SetTouchLock(event.locked)
         GamePanelEvent.Reset -> { if (!sessionLocked) { push(resetPage()); resetClosesOnCancel = false }; null }
     }
 

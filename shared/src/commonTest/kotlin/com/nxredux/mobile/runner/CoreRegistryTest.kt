@@ -112,11 +112,11 @@ class CoreRegistryTest {
     }
     @Test fun cores_read_file_descriptors_except_prboom_and_yabasanshiro() {
         for (core in CoreRegistry.all) {
-            val real = core.id in setOf("prboom", "yabasanshiro")
+            val real = core.id in setOf("prboom", "yabasanshiro", "mame2003_plus")
             assertEquals(if (real) LoadMode.REAL_PATH else LoadMode.FILE_DESCRIPTOR, core.loadMode, core.id)
             assertTrue(core.extensions.isNotEmpty(), core.id)
             assertTrue(core.extensions.all { it == it.lowercase() && !it.startsWith(".") }, core.id)
-            if (core.id !in setOf("fbneo", "flycast")) assertTrue(core.extensions.none { it in Names.ARCHIVE_EXTENSIONS }, core.id)
+            if (core.id !in setOf("mame2003_plus", "flycast")) assertTrue(core.extensions.none { it in Names.ARCHIVE_EXTENSIONS }, core.id)
         }
     }
     @Test fun ps_uses_the_dualshock() {

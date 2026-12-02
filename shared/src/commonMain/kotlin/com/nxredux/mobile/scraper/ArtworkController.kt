@@ -121,7 +121,7 @@ class ArtworkController(
      * between (the merge's lock wait is cancellable) leaves it here for [halt] to record after its join, so the games
      * finished since the run's last emission are never lost to the stop.
      */
-    @Volatile private var runEnd: ScrapeState? = null
+    @kotlin.concurrent.Volatile private var runEnd: ScrapeState? = null
     /** The game a [fetchGame] is scraping outside the job (never queued meanwhile). */
     private var single: String? = null
     private val singleLock = Mutex()

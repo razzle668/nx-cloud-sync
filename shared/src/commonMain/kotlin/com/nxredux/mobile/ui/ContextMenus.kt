@@ -1,5 +1,6 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.isCloudOnly
 import com.nxredux.mobile.ui.nx.NxButton
 
 import com.nxredux.mobile.library.Names
@@ -9,7 +10,7 @@ import com.nxredux.mobile.runner.CoreRegistry
 import com.nxredux.mobile.runner.SystemRows
 import com.nxredux.mobile.settings.MenuCategory
 
-enum class ContextKind { PIN, UNPIN, HIDE, RENAME, ADD_TO_COLLECTION, GAME_SETTINGS, REMOVE_FROM_COLLECTION, REMOVE_RECENT, EMULATOR, CONSOLE, FETCH_ART, CHANGE_ART, PIN_TOOL, UNPIN_TOOL, ADD_TO_TOOLS, REMOVE_FROM_TOOLS, RENAME_COLLECTION, DELETE_COLLECTION, NETPLAY, PLAY_FROM_START, RESUME, OPEN_GAMES, OPEN_CONSOLES, OPEN_COLLECTIONS, OPEN_TOOLS, ACHIEVEMENTS, SWAP_SCREENS, MOVE_TOP_APP_DOWN, MOVE_BOTTOM_APP_UP, CLOSE_TOP_APP }
+enum class ContextKind { PIN, UNPIN, HIDE, RENAME, ADD_TO_COLLECTION, GAME_SETTINGS, REMOVE_FROM_COLLECTION, REMOVE_RECENT, EMULATOR, CONSOLE, FETCH_ART, CHANGE_ART, PIN_TOOL, UNPIN_TOOL, ADD_TO_TOOLS, REMOVE_FROM_TOOLS, RENAME_COLLECTION, DELETE_COLLECTION, DELETE_FROM_DEVICE, NETPLAY, PLAY_FROM_START, RESUME, OPEN_GAMES, OPEN_CONSOLES, OPEN_COLLECTIONS, OPEN_TOOLS, ACHIEVEMENTS, SWAP_SCREENS, MOVE_TOP_APP_DOWN, MOVE_BOTTOM_APP_UP, CLOSE_TOP_APP }
 
 data class ContextItem(val kind: ContextKind, val label: String)
 
@@ -24,6 +25,8 @@ sealed interface MenuPrompt {
     data class RenameCollection(val initial: String, val draft: String = initial) : MenuPrompt
     /** Delete on a Collections-tab row: the confirm for [name]. */
     data class DeleteCollection(val name: String) : MenuPrompt
+    /** Delete from Device on a downloaded cloud game: removes only the local ROM file. */
+    data class DeleteFromDevice(val name: String) : MenuPrompt
 }
 
 /**
@@ -78,6 +81,7 @@ object ContextMenus {
     private val netplayItem = ContextItem(ContextKind.NETPLAY, "Netplay")
     private val fromStartItem = ContextItem(ContextKind.PLAY_FROM_START, "Play from start")
     private val resumeItem = ContextItem(ContextKind.RESUME, "Resume")
+    private val deleteFromDeviceItem = ContextItem(ContextKind.DELETE_FROM_DEVICE, "Delete from Device")
 
     /** A game with a save state leads its menu with what A does not: Play from start, or Resume while A starts fresh. */
     private fun saveItem(aResumes: Boolean) = if (aResumes) fromStartItem else resumeItem
@@ -98,7 +102,7 @@ object ContextMenus {
      */
     fun itemsFor(
         source: ListSource, entry: Listed, pinned: Boolean, art: ArtMenuItem = ArtMenuItem.NONE, netplay: Boolean = false,
-        canResume: Boolean = false, netplayLeads: Boolean = false, aResumes: Boolean = true,
+        canResume: Boolean = false, netplayLeads: Boolean = false, aResumes: Boolean = true, canDeleteFromDevice: Boolean = false,
     ): List<ContextItem> {
         // The DS menu is no file to pin, hide, rename, collect or re-art, nor a game to play over netplay.
         if (SystemRows.isRow(entry.game.ref.value)) return if (hasCore(entry)) listOf(gameSettings) else emptyList()
@@ -109,32 +113,35 @@ object ContextMenus {
             source.system.android -> listOfNotNull(if (pinned) unpin else pin, artItem(art))
             source.system.unassigned -> listOf(hide, rename, ContextItem(ContextKind.CONSOLE, "Console"))
             // The game's own tag (a merged console mixes them).
-            (CoreRegistry.consoleOf(entry.system.tag)?.tags?.size ?: 0) > 1 ->
-                libraryItems(lead, entry, pinned, below, art) + ContextItem(ContextKind.EMULATOR, "Emulator")
-            else -> libraryItems(lead, entry, pinned, below, art)
+            !isCloudOnly(entry.game) && (CoreRegistry.consoleOf(entry.system.tag)?.tags?.size ?: 0) > 1 ->
+                libraryItems(lead, entry, pinned, below, art, canDeleteFromDevice) + ContextItem(ContextKind.EMULATOR, "Emulator")
+            else -> libraryItems(lead, entry, pinned, below, art, canDeleteFromDevice)
         }
         ListSource.Recent -> lead + ContextItem(ContextKind.REMOVE_RECENT, "Remove from Recently Played")
         is ListSource.Collection ->
-            libraryItems(lead, entry, pinned, below, art) + ContextItem(ContextKind.REMOVE_FROM_COLLECTION, "Remove from Collection")
-        is ListSource.Search -> libraryItems(lead, entry, pinned, below, art)
-        is ListSource.Filtered -> itemsFor(source.parent, entry, pinned, art, netplay, canResume, netplayLeads, aResumes)   // its list's own
+            libraryItems(lead, entry, pinned, below, art, canDeleteFromDevice) + ContextItem(ContextKind.REMOVE_FROM_COLLECTION, "Remove from Collection")
+        is ListSource.Search -> libraryItems(lead, entry, pinned, below, art, canDeleteFromDevice)
+        is ListSource.Filtered -> itemsFor(source.parent, entry, pinned, art, netplay, canResume, netplayLeads, aResumes, canDeleteFromDevice)   // its list's own
         // Every console's games: a ROM's items are a search's, an Android game's those of the Android console's list.
         ListSource.AllGames ->
             if (entry.system.android) listOfNotNull(if (pinned) unpin else pin, artItem(art))
-            else itemsFor(ListSource.Search(""), entry, pinned, art, netplay, canResume, netplayLeads, aResumes)
+            else itemsFor(ListSource.Search(""), entry, pinned, art, netplay, canResume, netplayLeads, aResumes, canDeleteFromDevice)
         ListSource.Hidden -> emptyList()   // A unhides directly
         }
     }
 
     /** A launchable game's items in a console, collection or search list, before what only that list adds. */
     private fun libraryItems(
-        lead: List<ContextItem>, entry: Listed, pinned: Boolean, below: Boolean, art: ArtMenuItem,
+        lead: List<ContextItem>, entry: Listed, pinned: Boolean, below: Boolean, art: ArtMenuItem, canDeleteFromDevice: Boolean = false,
     ): List<ContextItem> = buildList {
         addAll(lead)
-        add(if (pinned) unpin else pin); add(hide); add(rename); add(addToCollection)
+        add(if (pinned) unpin else pin); add(hide)
+        if (!isCloudOnly(entry.game)) add(rename)
+        add(addToCollection)
         if (hasCore(entry)) add(gameSettings)
         if (below) add(netplayItem)
-        artItem(art)?.let(::add)
+        if (!isCloudOnly(entry.game)) artItem(art)?.let(::add)
+        if (canDeleteFromDevice) add(deleteFromDeviceItem)
     }
 
     /**
@@ -195,7 +202,7 @@ object ContextMenus {
 
     /** Netplay (the context menu item, Y on a game list): the game's own tag has netplay cores and the game can launch. */
     fun hasNetplay(entry: Listed): Boolean =
-        hasCore(entry) && !entry.system.android && !SystemRows.isRow(entry.game.ref.value) && NetplayCores.supported(entry.system.tag)
+        hasCore(entry) && !entry.system.android && !isCloudOnly(entry.game) && !SystemRows.isRow(entry.game.ref.value) && NetplayCores.supported(entry.system.tag)
 
     /**
      * MENU on a pinned game row (Home's Pinned row, the All pinned list); [fromStart]: the game has a save state (A

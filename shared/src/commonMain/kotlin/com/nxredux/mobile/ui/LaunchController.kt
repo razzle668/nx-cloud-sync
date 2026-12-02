@@ -1,5 +1,6 @@
 package com.nxredux.mobile.ui
 
+import com.nxredux.cloudsync.isCloudOnly
 import com.nxredux.mobile.tryOrAny
 import com.nxredux.mobile.library.ArcadeCompanions
 import com.nxredux.mobile.library.CompanionLookup
@@ -44,6 +45,8 @@ internal interface LaunchHost {
     suspend fun moveInIndex(game: GameEntry, from: SystemFolder, toTag: String): Boolean
     suspend fun refreshOpenList(select: String?)
     fun openMainRow(s: Screen.Systems, index: Int, forward: NavMotion = NavMotion.FORWARD): Job?
+    suspend fun downloadCloudGame(entry: Listed): Listed? = null
+    suspend fun pullCloudSave(entry: Listed) {}
 }
 
 /**
@@ -141,13 +144,16 @@ internal class LaunchController(
                 deps.runner.launch(GameSession(listed.tag, game.shownName, core, game.ref, game.folder, game.fileName, null, emptyList(), fromSwitcher = fromSwitcher, fresh = true, gamePath = game.path), Recent(game.path, game.shownName))
                 return@launch
             }
+            val target = if (isCloudOnly(entry.game)) host.downloadCloudGame(entry) ?: return@launch else entry
+            val listed = target.system
+            val game = target.game
             val gone = "Could not find ${game.fileName}. If it was moved or deleted, use Rescan in Settings → Library."
             if (!stillThere(game)) {   // the index can be older than the tree: no recents entry, no runner call
                 launchError(gone)
                 return@launch
             }
             // A netplay launch keeps the agreed core.
-            val sys = (if (coreOverride == null) classicNesSystem(entry) else null) ?: listed
+            val sys = (if (coreOverride == null) classicNesSystem(target) else null) ?: listed
             val core = coreOverride ?: sys.core ?: return@launch
             // A .cue/.m3u/.ccd/.toc loads the files it names from the same folder; all must be there before the core starts.
             val lookup = companionsOrNull { DiscSheet.companions(deps.source, game.folder, game.fileName) }
@@ -162,7 +168,7 @@ internal class LaunchController(
             // An fbneo set also loads its parent and BIOS sets: the ones beside it go along, a BIOS not beside it is checked in the system dir.
             // The set table is fbneo's: flycast's NAOMI/Atomiswave zips, loaded as is too, take none of it.
             var systemSets = emptyList<String>()
-            val fbneoSet = core.id == "fbneo" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
+            val fbneoSet = core.id == "mame2003_plus" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
             // A NAOMI/Atomiswave clone takes its parent set from beside it (flycast opens /rom/<parent>.zip); its BIOS is GameActivity's check.
             val naomiArchive = core.id == "flycast" && CoreRegistry.loadsArchive(sys.tag, game.fileName)
             val all = if (fbneoSet) {
@@ -190,6 +196,7 @@ internal class LaunchController(
             // a save that just arrived.
             SaveTransferRules.launchRefusal(deps.saveTransfer?.importing == true, deps.deviceSync?.running == true)?.let { host.showNotice(it); return@launch }
             if (host.kidsLocked()) return@launch   // Kids Mode locked while this launch was on its way (the file checks above)
+            if (netplay == null) host.pullCloudSave(target)
             host.dropPushedTab()
             switcher.onRunnerCalled(fromSwitcher)   // a refused launch never gets here (the runner keeps the return on disk)
             deps.runner.launch(GameSession(sys.tag, game.shownName, core, game.ref, game.folder, game.fileName, resumeSlot, all, systemSets = systemSets, gamePath = game.path,

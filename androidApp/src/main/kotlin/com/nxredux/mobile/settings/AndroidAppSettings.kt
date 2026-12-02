@@ -336,6 +336,10 @@ class AndroidAppSettings(context: Context) : AppSettings {
         get() = SecondaryAccent.fromId(prefs.getString(KEY_MENU_ACCENT2, null))
         set(value) = prefs.edit { putString(KEY_MENU_ACCENT2, value.id) }
 
+    override var cloudServerUrl: String
+        get() = prefs.getString(KEY_CLOUD_SERVER_URL, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_CLOUD_SERVER_URL, value) }
+
     /** Game time's device id: generated once per install, kept here so it survives a deleted database. */
     val gameTimeDeviceId: String
         get() = prefs.getString(KEY_GAME_TIME_DEVICE, null) ?: java.util.UUID.randomUUID().toString().also { id ->
@@ -451,6 +455,7 @@ class AndroidAppSettings(context: Context) : AppSettings {
         private const val KEY_SGDB_KEY = "sgdb_api_key"
         private const val KEY_TGDB_KEY = "tgdb_api_key"
         private const val KEY_GAME_TIME_DEVICE = "game_time_device_id"
+        private const val KEY_CLOUD_SERVER_URL = "cloud_server_url"
     }
 }
 

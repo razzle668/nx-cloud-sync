@@ -238,8 +238,8 @@ object FrontendOptions {
     fun migrateKeys(values: Map<String, String>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         values.forEach { (k, v) -> if (!isLegacyKey(k)) out[k] = v }
-        values.forEach { (k, v) -> if (isLegacyKey(k) && !isHandheldOnlyKey(k)) out.putIfAbsent(migrateKey(k), v) }
-        migrateKey(out, SCALING, SCALING_V1, SCALING_V1_DEFAULT)?.let { out.putIfAbsent(SCALING, it) }
+        values.forEach { (k, v) -> if (isLegacyKey(k) && !isHandheldOnlyKey(k)) out.getOrPut(migrateKey(k)) { v } }
+        migrateKey(out, SCALING, SCALING_V1, SCALING_V1_DEFAULT)?.let { out.getOrPut(SCALING) { it } }
         // Here, before the resolve drops the now-locked core key from the stored values.
         PspOptions.carriedMaxScale(out)?.let { out[Res3dConsole.PSP.maxScaleKey] = it }
         DolphinOptions.carriedMaxScale(out)?.let { out[Res3dConsole.DOLPHIN.maxScaleKey] = it }

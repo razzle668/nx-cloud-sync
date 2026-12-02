@@ -81,14 +81,14 @@ class DeviceSyncController(
     private var romsToggle = false
     private var job: Job? = null
     /** Completed by A on the confirm page; set only while that page's run waits for it. */
-    @Volatile private var confirmed: CompletableDeferred<Unit>? = null
+    @kotlin.concurrent.Volatile private var confirmed: CompletableDeferred<Unit>? = null
     /** The link of the latest run, for a Stop that comes while it is not yet on the Syncing page. */
     private var runLink = SyncLink.CABLE
     /**
      * When the serving daemon last logged a line ([serve]): its idle timeout runs from here. Written on the platform's
      * log reader thread, read by the wait loop.
      */
-    @Volatile private var serverActivity = 0L
+    @kotlin.concurrent.Volatile private var serverActivity = 0L
     /**
      * A sync (any phase from Start to its end) is under way: no game may start, no import may run. Stays true through a
      * stopped run's cleanup, since a stopped server still delivers its last log lines.

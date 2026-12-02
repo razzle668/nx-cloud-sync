@@ -30,7 +30,7 @@ class GameTimeStore(
     }
 
     /** When [closeLeft] last ran; null before. */
-    @Volatile private var leftClosedAt: Long? = null
+    @kotlin.concurrent.Volatile private var leftClosedAt: Long? = null
 
     /**
      * Closes the sessions a dead process left open (untouched for [STALE_MS]), at most once per [TOUCH_MS]. [prepare]

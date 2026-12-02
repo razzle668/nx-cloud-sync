@@ -93,7 +93,7 @@ object SegaCdBios {
 
     private const val HEADER = "SEGADISCSYSTEM"
 
-    private fun ByteArray.decodeAscii(at: Int, length: Int): String = String(CharArray(length) { (this[at + it].toInt() and 0xFF).toChar() })
+    private fun ByteArray.decodeAscii(at: Int, length: Int): String = CharArray(length) { (this[at + it].toInt() and 0xFF).toChar() }.concatToString()
 
     /** Genesis Plus GX's forced region for its [GPGX_REGION_KEY] value; null for Auto (the disc decides). */
     fun gpgxForced(value: String?): DiscRegion? = when (value) {

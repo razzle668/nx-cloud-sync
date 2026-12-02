@@ -70,6 +70,13 @@ data class GameEntry(
     val badge: String? = null,            // the pill by its name ([IndexedGame.shownBadge])
     val msuSet: String? = null,           // its MSU set's kind, whose files go where it goes ([IndexedGame.badge])
     val badgeChoice: String? = null,      // its own badge choice; null is Auto ([IndexedGame.badgeChoice])
+    val genre: String? = null,            // cloud metadata: normalized genre bucket
+    val developer: String? = null,        // cloud metadata: developer studio
+    val publisher: String? = null,        // cloud metadata: publisher
+    val releaseYear: Int? = null,         // cloud metadata: release year
+    val maxPlayers: Int? = null,          // cloud metadata: max simultaneous players
+    val topRank: Int? = null,             // cloud metadata: curated 1..250 ranking
+    val isHiddenGem: Boolean = false,     // cloud metadata: curated hidden gem flag
 )
 
 /** The game's line in recent.txt, shortcuts.txt, hidden.txt and collection files. */
@@ -446,7 +453,7 @@ class LibraryScanner(
         }
         // Each hidden copy's path goes on the home game it duplicates, so lines written for the copy still resolve.
         val home = HashMap<Pair<String, String?>, Int>()
-        if (tag != null) out.forEachIndexed { i, g -> if (g.source == Recents.HOME) home.putIfAbsent(g.file.lowercase() to gameFolder(g), i) }
+        if (tag != null) out.forEachIndexed { i, g -> if (g.source == Recents.HOME) home.getOrPut(g.file.lowercase() to gameFolder(g)) { i } }
         val copies = HashMap<Int, MutableList<String>>()
         val kept = out.indices.filter { i ->
             val g = out[i]
@@ -659,7 +666,7 @@ class LibraryScanner(
         const val REMOUNT_RETRY_MILLIS = 1_500L
 
         /** The core whose sets take their names from [ArcadeSets] and whose BIOS sets are not listed. */
-        private const val ARCADE_CORE = "fbneo"
+        private const val ARCADE_CORE = "mame2003_plus"
         /** The core whose zip/7z sets take their names from [NaomiSets] and whose BIOS archives are not listed. */
         private const val NAOMI_CORE = "flycast"
         private val NO_LOOKUP = FolderLookup(emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap(), emptyMap())

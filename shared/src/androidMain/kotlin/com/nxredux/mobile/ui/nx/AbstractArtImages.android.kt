@@ -46,6 +46,9 @@ import kotlinx.coroutines.sync.withLock
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 /**
@@ -273,3 +276,62 @@ private fun renderAbstract(plan: AbstractPlan): Bitmap {
 internal actual fun abstractArtFetcher(): Fetcher.Factory<Uri> = AbstractArtFetcherFactory
 
 internal actual fun abstractArtKeyer(): Keyer<Uri>? = AbstractArtKeyer
+
+internal actual fun httpArtFetcher(): Fetcher.Factory<Uri>? = HttpArtFetcherFactory
+
+private object HttpArtFetcherFactory : Fetcher.Factory<Uri> {
+    override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+        val scheme = data.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return null
+        return HttpArtFetcher(data.toString(), options)
+    }
+}
+
+private class HttpArtFetcher(private val url: String, private val options: Options) : Fetcher {
+    override suspend fun fetch(): FetchResult? {
+        val cacheDir = File(options.context.cacheDir, "cloud-art")
+        val key = sha1Hex(url)
+        val cached = File(cacheDir, "$key.png")
+        if (cached.isFile && cached.length() > 0L) return fileResult(cached)
+
+        return renderLockOf(cached).withLock {
+            if (cached.isFile && cached.length() > 0L) return@withLock fileResult(cached)
+            val bytes = downloadHttpBytes(url) ?: return@withLock null
+            cacheDir.mkdirs()
+            val tmp = File(cacheDir, "$key.tmp")
+            try {
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(cached)) {
+                    tmp.copyTo(cached, overwrite = true)
+                    tmp.delete()
+                }
+                fileResult(cached)
+            } catch (t: Throwable) {
+                tmp.delete()
+                null
+            }
+        }
+    }
+
+    private fun downloadHttpBytes(targetUrl: String): ByteArray? {
+        val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 4_000
+            readTimeout = 10_000
+            instanceFollowRedirects = true
+        }
+        return try {
+            if (conn.responseCode !in 200..299) null
+            else conn.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun sha1Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+}

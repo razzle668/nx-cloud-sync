@@ -33,6 +33,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.window.layout.WindowMetricsCalculator
+import com.nxredux.cloudsync.AndroidCloudSyncPlatform
 import com.nxredux.mobile.bios.AndroidBiosIntake
 import com.nxredux.mobile.runner.goImmersive
 import com.nxredux.mobile.runner.BiosImport
@@ -509,6 +510,7 @@ class MainActivity : ComponentActivity(), FolderPicker {
                 log = { NxLog.i("NXAPP", it) },
                 // Settings → Emulation → GPU driver: its zip comes through Save import's picker.
                 gpuDrivers = AndroidGpuDriverStore(this) { onRef -> savePickers.openZip(onRef) },
+                cloudPlatform = AndroidCloudSyncPlatform(this),
             ),
             scope,
             kids,

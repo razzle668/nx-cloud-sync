@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: plain http to this machine's own loopback, for a local update feed. Everything else stays https. -->
+<!-- Permit cleartext HTTP for personal Tailscale / LAN NX Cloud Sync servers and local update feeds. -->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">localhost</domain>
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

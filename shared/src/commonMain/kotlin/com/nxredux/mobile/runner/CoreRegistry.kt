@@ -367,17 +367,14 @@ object CoreRegistry {
         players = 2,
         name = "Gearcoleco",
     )
-    // Its extensions are archives (flycast also lists them): an arcade set's zip/7z IS the game (loadsArchive). Parents and BIOS
-    // come beside it as companions (ArcadeCompanions) or from <system>/ and <system>/fbneo/ (Bios/FBN/).
-    private val fbneo = CoreDescriptor(
-        "fbneo", "libfbneo_libretro_android.so", setOf("zip", "7z"),
-        // Locked, as on the Brick's FBN.pak (its default.cfg writes `-fbneo-vertical-mode`, the cfg lock prefix).
-        defaultOptions = mapOf("fbneo-vertical-mode" to "disabled"),
-        lockedOptions = setOf("fbneo-vertical-mode"),
-        // fbneo writes <saves>/fbneo/<set>.fs, .memcard, .save.
-        cheats = false, ramCheats = true,   // retro_cheat_set is empty; the database's FBNeo files are RAM patches
+    // Arcade / MAME 0.78 sets: mame2003_plus loads the zip as is (loadsArchive) and finds its parent, BIOS (neogeo.zip) and
+    // samples beside the game (the content's own folder) or under <system>/mame2003-plus/. FinalBurn Neo's romsets
+    // are not the MAME 0.78 ones ("Romset is unknown" / CRC mismatch), so FBN no longer runs fbneo.
+    private val mame2003Plus = CoreDescriptor(
+        "mame2003_plus", "libmame2003_plus_libretro_android.so", setOf("zip", "7z"),
+        loadMode = LoadMode.REAL_PATH,
         players = 4,
-        name = "FinalBurn Neo",
+        name = "MAME 2003-Plus",
     )
     // Dreamcast discs, plus NAOMI/Atomiswave sets whose zip/7z flycast loads as is (loadsArchive). BIOS in <system>/dc/.
     private val flycast = CoreDescriptor(
@@ -656,7 +653,7 @@ object CoreRegistry {
         "WSC" to wswan,
         "P8" to fake08,
         "PRBOOM" to prboom,
-        "32X" to picodrive, "COLECO" to gearcoleco, "FBN" to fbneo,
+        "32X" to picodrive, "COLECO" to gearcoleco, "FBN" to mame2003Plus,
         "DC" to flycast,
         "SATURN" to yabasanshiro,
         "3DS" to azahar,
@@ -707,8 +704,8 @@ object CoreRegistry {
         Console("prboom", "Doom", listOf("PRBOOM"), setOf("prboom", "doom"), setOf("wad", "iwad", "pwad"), rawSram = false),
         Console("32x", "Sega 32X", listOf("32X"), setOf("32x", "sega 32x", "sega32x"), setOf("32x"), rawSram = false),
         Console("coleco", "Colecovision", listOf("COLECO"), setOf("coleco", "colecovision", "coleco vision", "cv"), setOf("col", "cv"), rawSram = false),
-        // Owns no extension (like SGB): a loose zip is never claimed as arcade. No "mame" or "neogeo" alias.
-        Console("fbn", "Arcade", listOf("FBN"), setOf("arcade", "fbn", "fbneo", "fba", "finalburn neo", "final burn neo"), emptySet(), rawSram = false),
+        // Owns no extension (like SGB): a loose zip is never claimed as arcade. "mame" folders are arcade; no "neogeo" alias.
+        Console("fbn", "Arcade", listOf("FBN"), setOf("arcade", "fbn", "fbneo", "fba", "finalburn neo", "final burn neo", "mame", "mame2003", "mame2003plus", "mame2003_plus", "mame 2003-plus"), emptySet(), rawSram = false),
         // Discs only: an arcade zip in a Dreamcast folder still reaches flycast by folder, never by extension.
         Console("dc", "Dreamcast", listOf("DC"), setOf("dc", "dreamcast", "sega dreamcast"), setOf("chd", "cdi", "gdi", "cue", "m3u"), rawSram = false),
         Console("saturn", "Sega Saturn", listOf("SATURN"), setOf("saturn", "ss", "sega saturn"), setOf("cue", "chd", "ccd", "iso", "m3u"), rawSram = false),
@@ -757,7 +754,7 @@ object CoreRegistry {
 
     /** Every console's display name and aliases without case, spaces or punctuation; the first console wins a clash. */
     private val bySquashedName: Map<String, Console> = buildMap {
-        consoles.forEach { c -> (c.aliases + c.displayName).forEach { putIfAbsent(squash(it), c) } }
+        consoles.forEach { c -> (c.aliases + c.displayName).forEach { getOrPut(squash(it)) { c } } }
     }
 
     private const val GPGX_PREFIX = "GPGX_"

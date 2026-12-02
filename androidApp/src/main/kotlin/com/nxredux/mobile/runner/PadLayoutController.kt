@@ -877,6 +877,21 @@ internal class PadLayoutController(private val host: PadLayoutHost, private val 
             else -> View.VISIBLE
         }
         syncBareAlpha()
+        syncTouchLockAlpha()
+    }
+
+    private var touchLocked = false
+
+    fun setTouchLocked(locked: Boolean) {
+        if (touchLocked == locked) return
+        touchLocked = locked
+        syncTouchLockAlpha()
+    }
+
+    private fun syncTouchLockAlpha() {
+        bareView?.alpha = if (touchLocked) 0.2f else 1f
+        skinView?.alpha = if (touchLocked) 0.45f else 1f
+        cornerView?.alpha = if (touchLocked) 0.2f else 1f
     }
 
     /** The non-virtual gamepads/joysticks currently attached (wired or Bluetooth); empty for none. */

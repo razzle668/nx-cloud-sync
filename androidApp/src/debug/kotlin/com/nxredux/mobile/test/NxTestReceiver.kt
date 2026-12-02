@@ -256,7 +256,7 @@ class NxTestReceiver : BroadcastReceiver() {
                     }
                 }
                 // An fbneo set's parent and BIOS sets, as the launcher adds them (AppState.launch).
-                val arcade = if (core.id == "fbneo" && CoreRegistry.loadsArchive(tag.uppercase(), file.name)) {
+                val arcade = if (core.id == "mame2003_plus" && CoreRegistry.loadsArchive(tag.uppercase(), file.name)) {
                     ArcadeCompanions.find(FileRomsSource({ true }, { true }), folder, file.name, ArcadeSetsAsset.get(app))
                 } else null
                 val session = GameSession(tag.uppercase(), file.nameWithoutExtension, core, FileRefs.of(path), folder, file.name,

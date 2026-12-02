@@ -327,8 +327,8 @@ class WizardTest {
         val (h, c) = PipeChannel.pair()
         val job = async { Wizard.client(c, joinSfc, FakeSaveSink()) }
         h.readLine(1000)
-        h.writeLine("REJECT core-fbneo.FBN")
-        assertEquals(ClientOutcome.Refused("The host is using\nFinalBurn Neo (FBN folder).\n\nPick the game from the same\nfolder on both devices."), job.await())
+        h.writeLine("REJECT core-mame2003_plus.FBN")
+        assertEquals(ClientOutcome.Refused("The host is using\nMAME 2003-Plus (FBN folder).\n\nPick the game from the same\nfolder on both devices."), job.await())
     }
 
     @Test fun a_bare_core_reject_is_a_plain_refusal() = runTest {

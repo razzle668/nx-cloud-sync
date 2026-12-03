@@ -18,8 +18,8 @@ fi
 
 cd "${REPO_ROOT}"
 
-echo "==> [1/4] Building :shared:linkReleaseFrameworkIosArm64..."
-./gradlew -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvmargs="-Xmx10g" :shared:linkReleaseFrameworkIosArm64 \
+echo "==> [1/4] Building :shared:linkDebugFrameworkIosArm64..."
+./gradlew -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvmargs="-Xmx10g" :shared:linkDebugFrameworkIosArm64 \
     --no-daemon \
     --max-workers=2 \
     -Dorg.gradle.jvmargs="-Xmx1536m -Dfile.encoding=UTF-8"

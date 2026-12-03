@@ -19,10 +19,11 @@ fi
 cd "${REPO_ROOT}"
 
 echo "==> [1/4] Building :shared:linkDebugFrameworkIosArm64..."
-./gradlew -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g" -Dkotlin.daemon.jvmargs="-Xmx10g" :shared:linkDebugFrameworkIosArm64 \
+./gradlew :shared:linkDebugFrameworkIosArm64 \
     --no-daemon \
     --max-workers=2 \
-    -Dorg.gradle.jvmargs="-Xmx1536m -Dfile.encoding=UTF-8"
+    -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+    -Dkotlin.daemon.jvmargs="-Xmx6g"
 
 echo "==> [2/4] Archiving iosApp (unsigned)..."
 rm -rf "${ARCHIVE_PATH}" "${PAYLOAD_ROOT}"

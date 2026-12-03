@@ -63,8 +63,6 @@ final class LibretroHost: NSObject, ObservableObject, IosLibretroBridge {
         inputLock.unlock()
         return result
     }
-
-    }
 }
 
 /// Full-screen SwiftUI emulation host with virtual controller, `GCController` support,

@@ -375,7 +375,7 @@ final class LibretroCoreRunner: ObservableObject {
 
     private func queryJoypad(id: UInt32) -> Bool {
         guard let inputProvider else { return false }
-        let button: NxButton? = switch Int32(id) {
+        let button: NxButton? = switch Int(id) {
         case NX_RETRO_JOYPAD_B: .b
         case NX_RETRO_JOYPAD_Y: .y
         case NX_RETRO_JOYPAD_SELECT: .select

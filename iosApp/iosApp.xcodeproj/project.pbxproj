@@ -12,6 +12,8 @@
 		A10000030000000000000001 /* GCControllerMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000030000000000000001 /* GCControllerMonitor.swift */; };
 		A10000040000000000000001 /* LibretroHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000040000000000000001 /* LibretroHost.swift */; };
 		A10000050000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000050000000000000001 /* Assets.xcassets */; };
+		A10000060000000000000001 /* LibretroBridge.c in Sources */ = {isa = PBXBuildFile; fileRef = B10000070000000000000001 /* LibretroBridge.c */; };
+		A10000070000000000000001 /* LibretroCoreRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000080000000000000001 /* LibretroCoreRunner.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +24,9 @@
 		B10000040000000000000001 /* LibretroHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibretroHost.swift; sourceTree = "<group>"; };
 		B10000050000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B10000060000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000070000000000000001 /* LibretroBridge.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = LibretroBridge.c; sourceTree = "<group>"; };
+		B10000080000000000000001 /* LibretroCoreRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibretroCoreRunner.swift; sourceTree = "<group>"; };
+		B10000090000000000000001 /* LibretroBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LibretroBridge.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -50,6 +55,9 @@
 				B10000020000000000000001 /* ContentView.swift */,
 				B10000030000000000000001 /* GCControllerMonitor.swift */,
 				B10000040000000000000001 /* LibretroHost.swift */,
+				B10000070000000000000001 /* LibretroBridge.c */,
+				B10000090000000000000001 /* LibretroBridge.h */,
+				B10000080000000000000001 /* LibretroCoreRunner.swift */,
 				B10000050000000000000001 /* Assets.xcassets */,
 				B10000060000000000000001 /* Info.plist */,
 			);
@@ -137,6 +145,8 @@
 				A10000020000000000000001 /* ContentView.swift in Sources */,
 				A10000030000000000000001 /* GCControllerMonitor.swift in Sources */,
 				A10000040000000000000001 /* LibretroHost.swift in Sources */,
+				A10000060000000000000001 /* LibretroBridge.c in Sources */,
+				A10000070000000000000001 /* LibretroCoreRunner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -210,6 +220,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.nxredux.mobile.ios;
 				PRODUCT_NAME = "nx-cloud-sync";
+				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/LibretroBridge.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -242,6 +253,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.nxredux.mobile.ios;
 				PRODUCT_NAME = "nx-cloud-sync";
+				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/LibretroBridge.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

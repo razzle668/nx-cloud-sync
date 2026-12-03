@@ -29,6 +29,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-konan-
 
+      - name: Fetch iOS Libretro cores
+        run: |
+          chmod +x scripts/fetch_ios_cores.sh
+          ./scripts/fetch_ios_cores.sh
+
       - name: Build unsigned IPA
         run: |
           chmod +x scripts/build_ios_ipa.sh

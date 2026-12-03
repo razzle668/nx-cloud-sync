@@ -58,16 +58,25 @@ object IosLibretroHost {
             .removeSuffix("_libretro_android.so")
             .removeSuffix("_libretro.so")
             .removeSuffix(".so")
+            .removeSuffix("_gles3")
             .ifEmpty { core.id }
         return "${base}_libretro_ios.framework"
     }
 
     fun resolveBundledCorePath(core: CoreDescriptor): String? {
-        val frameworkName = coreFrameworkNameFor(core)
         val frameworksDir = NSBundle.mainBundle.privateFrameworksPath ?: return null
-        val binaryName = frameworkName.removeSuffix(".framework")
-        val candidate = "$frameworksDir/$frameworkName/$binaryName"
-        return candidate.takeIf { NSFileManager.defaultManager.fileExistsAtPath(it) }
+        val candidates = listOf(
+            coreFrameworkNameFor(core),
+            "${core.id}_libretro_ios.framework",
+        ).distinct()
+        for (frameworkName in candidates) {
+            val binaryName = frameworkName.removeSuffix(".framework")
+            val candidate = "$frameworksDir/$frameworkName/$binaryName"
+            if (NSFileManager.defaultManager.fileExistsAtPath(candidate)) {
+                return candidate
+            }
+        }
+        return null
     }
 
     internal suspend fun launch(request: IosGameLaunchRequest) {

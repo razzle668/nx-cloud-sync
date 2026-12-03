@@ -23,7 +23,7 @@ final class LibretroHost: NSObject, ObservableObject, IosLibretroBridge {
     static let shared = LibretroHost()
 
     @Published var activeSession: ActiveIosGameSession?
-    private var coreHandle: UnsafeMutableRawPointer?
+    let runner = LibretroCoreRunner()
     private var pressedButtons = Set<NxButton>()
     private let inputLock = NSLock()
 
@@ -33,13 +33,15 @@ final class LibretroHost: NSObject, ObservableObject, IosLibretroBridge {
 
     func launchGame(request: IosGameLaunchRequest, onSessionEnded: @escaping () -> Void) {
         DispatchQueue.main.async {
-            self.loadCoreFrameworkIfPresent(path: request.coreFrameworkPath)
             self.activeSession = ActiveIosGameSession(request: request, onEnded: onSessionEnded)
+            self.runner.start(request: request) { [weak self] button in
+                self?.isButtonPressed(button) ?? false
+            }
         }
     }
 
     func endCurrentSession() {
-        unloadCoreFramework()
+        runner.stop()
         let ended = activeSession?.onEnded
         activeSession = nil
         ended?()
@@ -62,17 +64,6 @@ final class LibretroHost: NSObject, ObservableObject, IosLibretroBridge {
         return result
     }
 
-    private func loadCoreFrameworkIfPresent(path: String?) {
-        unloadCoreFramework()
-        guard let path = path, !path.isEmpty else { return }
-        coreHandle = dlopen(path, RTLD_NOW | RTLD_LOCAL)
-    }
-
-    private func unloadCoreFramework() {
-        if let handle = coreHandle {
-            dlclose(handle)
-            coreHandle = nil
-        }
     }
 }
 
@@ -83,63 +74,155 @@ struct IosGameScreenView: View {
     let onExit: () -> Void
 
     @ObservedObject private var padMonitor = GCControllerMonitor.shared
+    @ObservedObject private var runner = LibretroHost.shared.runner
+    @AppStorage("nx.ds_hide_overlay") private var dsHideOverlay = false
+    @AppStorage("nx.ds_full_screen") private var dsFullScreen = false
+    @State private var hudVisible = true
     @State private var touchLocked = false
     @State private var lockHoldProgress: CGFloat = 0
     @State private var lockHoldTimer: Timer?
+    @State private var lastDsTouch: CGPoint?
 
     private let unlockHoldSeconds: TimeInterval = 1.5
+
+    private var isDs: Bool {
+        session.request.systemTag.uppercased() == "NDS"
+    }
+
+    private var isImmersive: Bool {
+        isDs && (dsFullScreen || dsHideOverlay)
+    }
+
+    private var showVirtualPad: Bool {
+        !padMonitor.isConnected && !(isDs && dsHideOverlay)
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(session.request.displayName)
-                            .font(.headline)
-                            .foregroundColor(.white)
-                        Text(coreStatusLabel)
-                            .font(.caption)
-                            .foregroundColor(.gray)
+            if isDs {
+                GeometryReader { geo in
+                    let landscape = geo.size.width > geo.size.height
+                    let full = dsFullScreen || dsHideOverlay
+                    let reserveBottom: CGFloat = (showVirtualPad && !landscape && !full) ? 160 : 0
+                    let reserveTop: CGFloat = (hudVisible && !full) ? 56 : 0
+                    let availW = max(1, geo.size.width)
+                    let availH = max(1, geo.size.height - reserveTop - reserveBottom)
+
+                    dsDualScreenView(availW: availW, availH: availH, landscape: landscape)
+                        .frame(width: availW, height: availH)
+                        .position(x: geo.size.width / 2, y: reserveTop + availH / 2)
+                }
+                .ignoresSafeArea(isImmersive ? .all : .container, edges: isImmersive ? .all : [])
+            } else {
+                RetroVideoSurface(runner: runner)
+                    .ignoresSafeArea()
+            }
+
+            if hudVisible || !isImmersive {
+                VStack(spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.request.displayName)
+                                .font(.headline)
+                                .foregroundColor(.white)
+                            Text(coreStatusLabel)
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                        }
+                        Spacer()
+
+                        if !touchLocked {
+                            if isDs {
+                                Button(action: { dsHideOverlay.toggle() }) {
+                                    Image(systemName: dsHideOverlay ? "gamecontroller" : "eye.slash")
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(dsHideOverlay ? Color.white.opacity(0.32) : Color.white.opacity(0.15))
+                                        .foregroundColor(.white)
+                                        .cornerRadius(8)
+                                }
+
+                                Button(action: {
+                                    dsFullScreen.toggle()
+                                    if dsFullScreen { hudVisible = false }
+                                }) {
+                                    Image(systemName: dsFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(dsFullScreen ? Color.white.opacity(0.32) : Color.white.opacity(0.15))
+                                        .foregroundColor(.white)
+                                        .cornerRadius(8)
+                                }
+                            }
+
+                            Button(action: { touchLocked = true }) {
+                                Label("Lock Touch", systemImage: "lock.fill")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white.opacity(0.15))
+                                    .foregroundColor(.white)
+                                    .cornerRadius(8)
+                            }
+
+                            Button(action: onExit) {
+                                Label("Quit", systemImage: "xmark.circle.fill")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color.red.opacity(0.75))
+                                    .foregroundColor(.white)
+                                    .cornerRadius(8)
+                            }
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+
                     Spacer()
 
-                    if !touchLocked {
-                        Button(action: { touchLocked = true }) {
-                            Label("Lock Touch", systemImage: "lock.fill")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.15))
-                                .foregroundColor(.white)
-                                .cornerRadius(8)
+                    if showVirtualPad {
+                        VirtualControllerOverlay(disabled: touchLocked) { button, pressed in
+                            LibretroHost.shared.setControllerButton(button, pressed: pressed)
                         }
-
-                        Button(action: onExit) {
-                            Label("Quit", systemImage: "xmark.circle.fill")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.red.opacity(0.75))
-                                .foregroundColor(.white)
-                                .cornerRadius(8)
-                        }
+                        .padding(.bottom, 20)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .allowsHitTesting(!touchLocked)
+            }
 
-                Spacer()
-
-                if !padMonitor.isConnected {
-                    VirtualControllerOverlay(disabled: touchLocked) { button, pressed in
-                        LibretroHost.shared.setControllerButton(button, pressed: pressed)
+            if isImmersive && !hudVisible && !touchLocked {
+                VStack {
+                    HStack(spacing: 8) {
+                        Button(action: { hudVisible = true }) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.caption.bold())
+                                .padding(8)
+                                .background(Color.black.opacity(0.45))
+                                .foregroundColor(.white.opacity(0.6))
+                                .clipShape(Circle())
+                        }
+                        if dsHideOverlay {
+                            Button(action: { dsHideOverlay = false }) {
+                                Image(systemName: "gamecontroller.fill")
+                                    .font(.caption.bold())
+                                    .padding(8)
+                                    .background(Color.black.opacity(0.45))
+                                    .foregroundColor(.white.opacity(0.6))
+                                    .clipShape(Circle())
+                            }
+                        }
+                        Spacer()
                     }
-                    .padding(.bottom, 20)
+                    .padding(.top, 12)
+                    .padding(.leading, 12)
+                    Spacer()
                 }
             }
-            .allowsHitTesting(!touchLocked)
 
             if touchLocked {
                 Color.black.opacity(0.01)
@@ -183,9 +266,57 @@ struct IosGameScreenView: View {
                 }
             }
         }
+        .statusBar(hidden: isImmersive)
+        .modifier(PersistentSystemOverlaysModifier(hidden: isImmersive))
+    }
+
+    @ViewBuilder
+    private func dsDualScreenView(availW: CGFloat, availH: CGFloat, landscape: Bool) -> some View {
+        let aspect: CGFloat = 4.0 / 3.0
+        if landscape {
+            let screenW = min(availW / 2.0, availH * aspect)
+            let screenH = screenW / aspect
+            HStack(spacing: 0) {
+                dsScreenBox(label: "TOP", width: screenW, height: screenH, touchable: false)
+                dsScreenBox(label: "TOUCH", width: screenW, height: screenH, touchable: true)
+            }
+        } else {
+            let screenW = min(availW, (availH / 2.0) * aspect)
+            let screenH = screenW / aspect
+            VStack(spacing: 0) {
+                dsScreenBox(label: "TOP", width: screenW, height: screenH, touchable: false)
+                dsScreenBox(label: "TOUCH", width: screenW, height: screenH, touchable: true)
+            }
+        }
+    }
+
+    private func dsScreenBox(label: String, width: CGFloat, height: CGFloat, touchable: Bool) -> some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.04))
+            .overlay(
+                RoundedRectangle(cornerRadius: 2)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard touchable, !touchLocked, width > 0, height > 0 else { return }
+                        let nx = max(0.0, min(1.0, value.location.x / width))
+                        let ny = max(0.0, min(1.0, value.location.y / height))
+                        lastDsTouch = CGPoint(x: nx * 256.0, y: ny * 192.0)
+                    }
+                    .onEnded { _ in
+                        if touchable { lastDsTouch = nil }
+                    }
+            )
     }
 
     private var coreStatusLabel: String {
+        if let msg = runner.statusMessage {
+            return msg
+        }
         if let path = session.request.coreFrameworkPath {
             return "Core loaded: \(URL(fileURLWithPath: path).lastPathComponent)"
         }
@@ -212,6 +343,17 @@ struct IosGameScreenView: View {
         lockHoldTimer?.invalidate()
         lockHoldTimer = nil
         lockHoldProgress = 0
+    }
+}
+
+private struct PersistentSystemOverlaysModifier: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.persistentSystemOverlays(hidden ? .hidden : .automatic)
+        } else {
+            content
+        }
     }
 }
 
